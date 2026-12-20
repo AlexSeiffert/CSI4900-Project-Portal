@@ -1,12 +1,7 @@
 @namespace uoProjects.Inquiries
-@inject InquiriesService Inquiries
-@inject IJSRuntime JS
+@inject ExternalLinksService Links
 
-@if (Attachments.Count == 0)
-{
-    <p class="text-sm text-text-secondary">No files yet.</p>
-}
-else
+@if (Attachments.Count > 0)
 {
     <ul class="divide-y divide-border">
         @foreach (var attachment in Attachments)
@@ -16,7 +11,7 @@ else
                     <span class="font-semibold">@(attachment.Kind == AttachmentKind.Resume ? "Résumé" : "Transcript")</span>
                     <span class="ml-2 text-sm text-text-secondary">@NameOf(attachment.StudentId) · @(attachment.SizeBytes / 1024) KB</span>
                 </span>
-                <MudButton Variant="Variant.Outlined" DropShadow="false" Class="btn btn-secondary btn-sm" OnClick="() => ViewAsync(attachment)">View</MudButton>
+                <MudButton Variant="Variant.Outlined" DropShadow="false" Class="btn btn-secondary btn-sm" OnClick="() => ViewAsync(attachment)">Open PDF</MudButton>
             </li>
         }
     </ul>
@@ -29,11 +24,6 @@ else
 
     private string NameOf(Guid studentId) => Members.FirstOrDefault(m => m.StudentId == studentId)?.DisplayName ?? "Former member";
 
-    private async Task ViewAsync(InquiryAttachment attachment)
-    {
-        if (await Inquiries.GetAttachmentUrlAsync(InquiryId, attachment.Id) is { } signed)
-        {
-            await JS.InvokeVoidAsync("open", signed.Url, "_blank", "noopener");
-        }
-    }
+    private Task ViewAsync(InquiryAttachment attachment) =>
+        Links.OpenPdfAsync($"api/v1/inquiries/{InquiryId}/attachments/{attachment.Id}/url");
 }

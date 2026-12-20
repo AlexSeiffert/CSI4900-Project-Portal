@@ -1,0 +1,73 @@
+@namespace uoProjects.Inquiries
+
+@if (!loaded)
+{
+    <p role="status">Loading documents…</p>
+}
+else if (files is null)
+{
+    <ErrorState Message="Could not load documents." OnRetry="LoadAsync" />
+}
+else if (Editable)
+{
+    <div class="space-y-4">
+        @foreach (var kind in Enum.GetValues<AttachmentKind>())
+        {
+            var file = files.FirstOrDefault(f => f.Kind == kind);
+            <section class="rounded-xl border border-border p-4" aria-label="@Label(kind)" aria-busy="@(busy && activeKind == kind ? "true" : "false")">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="space-y-1">
+                        <h3 class="font-semibold">@Label(kind)</h3>
+                        <p class="text-sm text-text-secondary">@(kind == AttachmentKind.Resume ? "Your experience and skills." : "Your academic record.")</p>
+                        <p class="text-sm @(file is null ? "text-text-faint" : "text-text")">
+                            @(file is null ? "Not uploaded" : $"Uploaded · {Size(file)} · Updated {file.CreatedAt.ToLocalTime():MMM d, yyyy}")
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        @if (file is not null)
+                        {
+                            <MudButton Class="btn btn-secondary btn-sm" OnClick="() => ViewAsync(file)" Disabled="@(busy || Disabled)">Open PDF</MudButton>
+                        }
+                        <MudFileUpload T="IBrowserFile" @ref="uploaders[kind]" Accept=".pdf,application/pdf" FilesChanged="selected => UploadAsync(kind, selected)" Disabled="@(busy || Disabled)">
+                            <CustomContent Context="picker">
+                                <MudButton Class="@(file is null ? "btn btn-sm" : "btn btn-secondary btn-sm")" Variant="@(file is null ? Variant.Filled : Variant.Outlined)" Color="Color.Primary"
+                                           OnClick="picker.OpenFilePickerAsync" Disabled="@(busy || Disabled)" aria-label="@($"{(file is null ? "Upload" : "Replace")} {Label(kind)} PDF")">
+                                    @(file is null ? $"Upload {Label(kind).ToLowerInvariant()}" : "Replace PDF")
+                                </MudButton>
+                            </CustomContent>
+                            <SelectedTemplate></SelectedTemplate>
+                        </MudFileUpload>
+                        @if (file is not null)
+                        {
+                            <MudButton Class="btn btn-secondary btn-sm" OnClick="() => RemoveAsync(kind)" Disabled="@(busy || Disabled)">Remove</MudButton>
+                        }
+                    </div>
+                </div>
+                @if (activeKind == kind && actionMessage is not null)
+                {
+                    <p class="mt-3 text-sm text-text-secondary" role="status">@actionMessage</p>
+                }
+            </section>
+        }
+        <p class="text-sm text-text-secondary">PDF only, up to 2 MB each. Uploads save automatically. Replacing a document updates it on your existing requests.</p>
+        <p class="text-sm text-text-secondary">Receiving supervisors can view your latest documents after you confirm sending a request. Your partners cannot view them.</p>
+    </div>
+}
+else
+{
+    @if (files.Count == 0 && Attachments.Count == 0)
+    {
+        <p class="text-sm text-text-secondary">@(InquiryId is null ? "No profile documents uploaded." : "No documents available to you for this request.")</p>
+    }
+    @foreach (var file in files)
+    {
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border py-3">
+            <span>@Label(file.Kind) @if (InquiryId is not null) { <span class="text-text-secondary">· @NameOf(file.StudentId)</span> }</span>
+            <MudButton Class="btn btn-secondary btn-sm" OnClick="() => ViewAsync(file)" Disabled="Disabled">Open PDF</MudButton>
+        </div>
+    }
+    @if (InquiryId is { } inquiryId && Attachments.Count > 0)
+    {
+        <AttachmentList InquiryId="inquiryId" Attachments="Attachments" Members="Members" />
+    }
+}

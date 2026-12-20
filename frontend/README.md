@@ -16,7 +16,7 @@ Routable views live in feature folders under `Pages/`. Admin components are grou
 | `/supervisor-home/inquiries/{id}` | One inquiry: message, students, every student's files, offer a match or close | Supervisor only |
 | `/admin-home` (and `/admin-home/{Tab}/{ItemId}`) | Admin dashboard | Admin only |
 | `/projects`, `/projects/{id}`, `/supervisors`, `/supervisors/{id}` | Searchable read-only lists and details | Students and supervisors |
-| `/user` | Your account | Students and supervisors |
+| `/user` | Profile résumé and transcript uploads, replacement, removal, and viewing for students | Students and supervisors |
 | `/admin-preview` | Read-only sample dashboard | Development only |
 
 `RoleGate` (in `Auth/`) redirects signed-out users to `/login?returnUrl=…`, which brings them back after signing in, and users with the wrong role to their own home.
@@ -28,7 +28,8 @@ The project search places text search, a multi-select topic dropdown, and status
 The pages in `Inquiries/` cover group requests (see "Inquiries" in the [backend guide](../backend/README.md) for the statuses).
 
 - **Send** opens Outlook on the web in a new tab (`Inquiries/OutlookLink.cs`): To the supervisor's contact email, CC the other members, and a body of the message plus one link, `/supervisor-home/inquiries/{id}`. That link is the same page supervisors reach from their list, and only that supervisor can open it. When the student comes back, "Did you send it?" marks the request as sent; "No" leaves it a draft.
-- Each member uploads their own PDFs straight to Supabase Storage through a signed URL from the API, so uploads and view links need a real Supabase sign-in.
+- Each student manages one current PDF résumé and transcript on **My Profile** (2 MB per file). Separate document cards show upload status and offer upload, open, replace, and confirmed removal actions. Uploads save automatically and replacements update existing requests. Uploads go directly to private Supabase Storage using signed URLs. Requests display the latest profile files and permit missing files. Profile and legacy files share one empty state. File lists refresh when the request changes or files are edited. Partners cannot see each other's file metadata or PDFs; only the owner and receiving supervisor have access, and supervisor access begins after confirmation of sending and ends when the request is closed, unless another sent, offered, or matched request still qualifies. Administrators cannot view PDFs.
+- PDF tabs request private links in the foreground, with retry and permission-error guidance. Credentials stay out of URLs.
 - On an offer, each member accepts or declines. Accepting while holding other offers asks first, then drops the student from those.
 
 The admin Settings tab sets the most students allowed in one inquiry group (1 to 10, default 3). It also has Archive all and Unarchive all buttons for projects. Lowering it never removes anyone from an existing group. The admin Projects tab has the same Archive all and Unarchive all buttons; each asks for confirmation first. Unarchived projects become available.
@@ -54,3 +55,5 @@ Sign-in needs the Supabase values in the root `.env` (see the [backend guide](..
 Only public settings belong in `wwwroot`. Set `Api:BaseUrl`, `Supabase:AuthUrl` (including `/auth/v1`), and `Supabase:PublishableKey` in the static host configuration. For local development, `mise exec` loads `Auth__Authority` and `SUPABASE_PUBLISHABLE_KEY` from the root `.env` and the build writes those two public settings to the development browser configuration. Configure the API to allow the frontend origin and the static host to serve `index.html` for application routes.
 
 Run the frontend and API test projects with `dotnet test uoProjects.slnx` from the repository root.
+
+Test PDF handoffs, error handling, and return-to-app scrolling with `node --test frontend/tests/external-links.test.cjs` from the repository root.

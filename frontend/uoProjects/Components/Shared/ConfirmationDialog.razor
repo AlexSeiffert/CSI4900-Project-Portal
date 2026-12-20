@@ -1,0 +1,17 @@
+@namespace uoProjects.Components.Shared
+
+<MudDialog>
+    <DialogContent>
+        <p>@Message</p>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Class="btn btn-secondary btn-sm" Variant="Variant.Outlined" OnClick="() => Dialog.Cancel()">Cancel</MudButton>
+        <MudButton Class="btn btn-sm" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="() => Dialog.Close(DialogResult.Ok(true))">@ConfirmText</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public string Message { get; set; } = "";
+    [Parameter] public string ConfirmText { get; set; } = "Confirm";
+}
