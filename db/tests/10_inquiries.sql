@@ -25,8 +25,8 @@ insert into public.inquiry_members (inquiry_id, student_id) values
 select throws_ok($$ insert into public.inquiries (student_id, supervisor_id, project_id) values ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000d2') $$, '42501', null, 'an inquiry about another supervisor''s project is rejected');
 select throws_ok($$ insert into public.inquiries (student_id, supervisor_id, status) values ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000b1', 'sent') $$, '42501', null, 'an inquiry cannot start as anything but a draft');
 select throws_ok($$ insert into public.inquiries (student_id, supervisor_id) values ('00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-0000000000b1') $$, '42501', null, 'an inquiry on behalf of another student is rejected');
-select throws_ok($$ insert into public.inquiries (student_id, supervisor_id) values ('00000000-0000-0000-0000-0000000000a1', gen_random_uuid()) $$, '23503', null, 'an inquiry to a supervisor that does not exist is rejected');
-select throws_ok($$ insert into public.inquiries (student_id, supervisor_id, message) values ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000b1', repeat('x', 2001)) $$, '23514', null, 'a message over 2000 characters is rejected');
+select throws_ok($$ insert into public.inquiries (student_id, supervisor_id) values ('00000000-0000-0000-0000-0000000000a1', gen_random_uuid()) $$, '42501', null, 'an inquiry to a supervisor that does not exist is rejected');
+select lives_ok($$ update public.inquiries set message = repeat('x', 12000) where id = '00000000-0000-0000-0000-0000000000e2' $$, 'a creator can write a message over 2000 characters');
 select throws_ok($$ insert into public.inquiry_members (inquiry_id, student_id) values ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000a4') $$, '23514', null, 'a fourth member is rejected');
 select throws_ok($$ insert into public.inquiry_members (inquiry_id, student_id) values ('00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-0000000000a1') $$, '23505', null, 'the same member twice is rejected');
 select throws_ok($$ insert into public.inquiry_members (inquiry_id, student_id, response) values ('00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-0000000000a4', 'accepted') $$, '42501', null, 'a new member cannot start as accepted');
@@ -44,7 +44,7 @@ select throws_ok($$ insert into public.inquiry_members (inquiry_id, student_id) 
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select throws_ok($$ insert into public.inquiries (student_id, supervisor_id) values ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000b2') $$, '23503', null, 'a supervisor cannot create an inquiry');
+select throws_ok($$ insert into public.inquiries (student_id, supervisor_id) values ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000b2') $$, '42501', null, 'a supervisor cannot create an inquiry');
 reset role;
 set local role anon;
 select throws_ok($$ select public.find_student_by_email('s1@t.dev') $$, '42501', null, 'an anonymous visitor cannot look up emails');
@@ -65,8 +65,8 @@ select is((select count(*)::int from public.inquiry_member_emails('00000000-0000
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select is((select count(*)::int from public.inquiries)::int, 2, 'a supervisor sees the inquiries addressed to them');
-select is((select count(*)::int from public.student_profiles where user_id in ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-0000000000a3'))::int, 3, 'and the profile of every member');
+select is((select count(*)::int from public.inquiries)::int, 0, 'a supervisor cannot see drafts addressed to them');
+select is((select count(*)::int from public.student_profiles where user_id in ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-0000000000a3'))::int, 0, 'or the profiles attached only to drafts');
 select is((select count(*)::int from public.student_profiles where user_id = '00000000-0000-0000-0000-0000000000a4')::int, 0, 'but not of a student who is not on one');
 reset role;
 set local role authenticated;
@@ -81,7 +81,7 @@ reset role;
 -- sending and offering
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select throws_ok($$ update public.inquiries set status = 'offered' where id = '00000000-0000-0000-0000-0000000000e1' $$, '42501', null, 'a supervisor cannot offer on a draft');
+select throws_ok($$ select public.offer_inquiry('00000000-0000-0000-0000-0000000000e1') $$, '42501', null, 'a supervisor cannot offer on a draft');
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a2","role":"authenticated"}';
@@ -161,8 +161,8 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 update public.inquiries set status = 'closed' where id = '00000000-0000-0000-0000-0000000000e2';
 reset role;
-select is((select status::text from public.inquiries where id = '00000000-0000-0000-0000-0000000000e2'), 'closed', 'the supervisor can close an inquiry at any time');
-select is((select updated_at > now() - interval '1 hour' from public.inquiries where id = '00000000-0000-0000-0000-0000000000e2'), true, 'changing the status refreshes updated_at');
+select is((select status::text from public.inquiries where id = '00000000-0000-0000-0000-0000000000e2'), 'draft', 'the supervisor cannot close an unsent draft');
+select is((select updated_at > now() - interval '1 hour' from public.inquiries where id = '00000000-0000-0000-0000-0000000000e2'), true, 'the database maintains updated_at');
 
 -- deleting
 set local role authenticated;

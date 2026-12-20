@@ -16,6 +16,11 @@ const CHECKS = {
   '0011_saved_projects.sql': "select to_regclass('public.student_saved_projects') is not null",
   '0012_topic_tags.sql': "select exists (select 1 from public.topics where name = 'Games & Graphics')",
   '0013_app_settings.sql': "select to_regclass('public.app_settings') is not null",
+  '0013_request_profile_files.sql': "select to_regclass('public.student_files') is not null",
+  '0014_ineligible_response.sql': "select exists (select 1 from pg_enum e join pg_type t on t.oid = e.enumtypid where t.typname = 'inquiry_response' and e.enumlabel = 'ineligible')",
+  '0015_inquiry_workflow.sql': "select to_regprocedure('public.respond_to_inquiry(uuid,boolean)') is not null",
+  '0016_decline_response.sql': "select to_regprocedure('public.respond_to_inquiry_with_status(uuid,boolean)') is not null",
+  '0017_membership_deletion_guard.sql': "select position('Answer the offer before leaving the request' in pg_get_functiondef('public.check_inquiry_membership()'::regprocedure)) > 0",
 };
 
 const run = connectPsql();
