@@ -1,12 +1,15 @@
 namespace uoProjects.Components;
 
+public sealed record EmailColumn<TItem>(string Title, Func<TItem, string?> Value);
+
 public interface IExportSource
 {
     string Name { get; }
     bool Disabled { get; }
     int FilteredCount { get; }
     int? AllCount { get; }
-    Task ExportAsync(string format, string scope);
+    bool HasEmails { get; }
+    Task ExportAsync(string format, string scope, bool includeEmails);
 }
 
 public sealed class ExportHost

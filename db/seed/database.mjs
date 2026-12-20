@@ -15,6 +15,7 @@ const CHECKS = {
   '0010_inquiry_attachments.sql': "select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'inquiry_attachments' and column_name = 'kind')",
   '0011_saved_projects.sql': "select to_regclass('public.student_saved_projects') is not null",
   '0012_topic_tags.sql': "select exists (select 1 from public.topics where name = 'Games & Graphics')",
+  '0013_app_settings.sql': "select to_regclass('public.app_settings') is not null",
 };
 
 const run = connectPsql();

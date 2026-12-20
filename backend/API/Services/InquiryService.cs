@@ -11,12 +11,13 @@ namespace API.Services;
 // The checks here mirror the database's rules (db/migrations/0009 and 0010) so that the API gives
 // clear errors, and so the in-memory development database behaves the same. With Postgres, row level
 // security is still what actually enforces them.
-public class InquiryService(IInquiryRepository repository, IProjectRepository projects, IAttachmentStorage storage) : IInquiryService
+public class InquiryService(IInquiryRepository repository, IProjectRepository projects, ISettingsRepository settings, IAttachmentStorage storage) : IInquiryService
 {
     private const string PdfMimeType = "application/pdf";
 
     private readonly IInquiryRepository _repository = repository;
     private readonly IProjectRepository _projects = projects;
+    private readonly ISettingsRepository _settings = settings;
     private readonly IAttachmentStorage _storage = storage;
 
     public async Task<IEnumerable<DTOs.Inquiry>> GetInquiries(CancellationToken cancellationToken = default)
@@ -85,9 +86,10 @@ public class InquiryService(IInquiryRepository repository, IProjectRepository pr
         {
             throw ServiceException.Validation(operation, "Members can only be added while the request is a draft.");
         }
-        if (inquiry.Members.Count >= InquiryRules.MaxMembers)
+        var maxMembers = (await _settings.GetSettings(cancellationToken)).MaxGroupSize;
+        if (inquiry.Members.Count >= maxMembers)
         {
-            throw ServiceException.Validation(operation, $"A request can have at most {InquiryRules.MaxMembers} students.");
+            throw ServiceException.Validation(operation, $"A request can have at most {maxMembers} students.");
         }
         var studentId = await _repository.FindStudentIdByEmail(request.Email, cancellationToken)
             ?? throw ServiceException.Validation(operation, "No student is registered with that email.");

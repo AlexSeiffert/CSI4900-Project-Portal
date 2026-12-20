@@ -45,6 +45,7 @@ public sealed class AdminData
     public List<Student> Students { get; }
     public List<Supervisor> Supervisors { get; }
     public List<Project> Projects { get; }
+    public List<Project> ActiveProjects => [.. Projects.Where(p => p.Status != ProjectStatus.Archived)];
     public List<Inquiry> Inquiries { get; }
     public List<Topic> Topics { get; }
 

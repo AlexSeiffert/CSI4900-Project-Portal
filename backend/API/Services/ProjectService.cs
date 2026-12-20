@@ -83,6 +83,11 @@ public class ProjectService(IProjectRepository repository) : IProjectService
         return (await _repository.UpdateProject(project, request.TopicIds, cancellationToken)).ToDtoWithRelations();
     }
 
+    public Task<int> SetArchivedForAll(bool archived, CancellationToken cancellationToken = default)
+    {
+        return _repository.SetArchivedForAll(archived, cancellationToken);
+    }
+
     public async Task DeleteProject(Guid projectId, CancellationToken cancellationToken = default)
     {
         if (!await _repository.DeleteProject(projectId, cancellationToken))

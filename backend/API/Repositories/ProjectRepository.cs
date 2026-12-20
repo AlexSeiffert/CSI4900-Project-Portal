@@ -211,6 +211,26 @@ public class ProjectRepository(ApplicationDbContext db) : IProjectRepository
         }
     }
 
+    public async Task<int> SetArchivedForAll(bool archived, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var projects = await _db.Projects
+                .Where(project => archived ? project.Status != ProjectStatus.Archived : project.Status == ProjectStatus.Archived)
+                .ToListAsync(cancellationToken);
+            foreach (var project in projects)
+            {
+                project.Status = archived ? ProjectStatus.Archived : ProjectStatus.Available;
+            }
+            await _db.SaveChangesOrForbiddenAsync(nameof(SetArchivedForAll), cancellationToken);
+            return projects.Count;
+        }
+        catch (Exception exception) when (exception is not RepositoryException)
+        {
+            throw new RepositoryException(nameof(SetArchivedForAll), exception);
+        }
+    }
+
     public async Task<bool> DeleteProject(Guid projectId, CancellationToken cancellationToken = default)
     {
         try

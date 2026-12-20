@@ -16,7 +16,6 @@ public sealed record Inquiry(
 )
 {
     public const int MessageMaxLength = 2000;
-    public const int MaxMembers = 3;
 }
 
 public sealed record InquiryMember(Guid StudentId, InquiryResponse Response, string? DisplayName = null, string? Email = null);

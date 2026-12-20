@@ -15,6 +15,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<InquiryAttachment> InquiryAttachments => Set<InquiryAttachment>();
     public DbSet<InquiryMember> InquiryMembers => Set<InquiryMember>();
     public DbSet<UserAccount> Users => Set<UserAccount>();
+    public DbSet<AppSettings> AppSettings => Set<AppSettings>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -27,6 +28,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         model.Entity<InquiryAttachment>().ToTable("inquiry_attachments");
         model.Entity<InquiryMember>().ToTable("inquiry_members").HasKey(x => new { x.InquiryId, x.StudentId });
         model.Entity<UserAccount>().ToTable("users");
+        model.Entity<AppSettings>().ToTable("app_settings").Property(x => x.Id).ValueGeneratedNever();
         model.Entity<UserAccount>().Property(x => x.Id).ValueGeneratedNever();
         model.Entity<Student>().Property(x => x.UserId).ValueGeneratedNever();
         model.Entity<Supervisor>().Property(x => x.UserId).ValueGeneratedNever();

@@ -13,5 +13,6 @@ public interface IProjectRepository
     Task<Project?> GetProjectById(Guid projectId, CancellationToken cancellationToken = default);
     Task<Project> CreateProject(Project project, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken = default);
     Task<Project> UpdateProject(Project project, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken = default);
+    Task<int> SetArchivedForAll(bool archived, CancellationToken cancellationToken = default);
     Task<bool> DeleteProject(Guid projectId, CancellationToken cancellationToken = default);
 }

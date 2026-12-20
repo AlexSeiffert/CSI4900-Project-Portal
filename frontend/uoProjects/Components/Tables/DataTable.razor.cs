@@ -21,6 +21,7 @@ public partial class DataTable<TItem> : IExportSource, IDisposable
     [Parameter] public int PageSize { get; set; }
     [Parameter] public object? PageResetKey { get; set; }
     [Parameter] public bool ExportDisabled { get; set; }
+    [Parameter] public IReadOnlyList<EmailColumn<TItem>>? EmailColumns { get; set; }
     [Parameter] public bool Exportable { get; set; } = true;
 
     [CascadingParameter] public ExportHost? Host { get; set; }
@@ -29,6 +30,7 @@ public partial class DataTable<TItem> : IExportSource, IDisposable
     bool IExportSource.Disabled => ExportDisabled;
     int IExportSource.FilteredCount => FilteredTotal ?? Items.Count();
     int? IExportSource.AllCount => AllTotal ?? AllItems?.Count();
+    bool IExportSource.HasEmails => EmailColumns is { Count: > 0 };
 
     protected override void OnInitialized()
     {
@@ -95,14 +97,19 @@ public partial class DataTable<TItem> : IExportSource, IDisposable
         return descending ? items.OrderByDescending(key, comparer) : items.OrderBy(key, comparer);
     }
 
-    async Task IExportSource.ExportAsync(string format, string scope)
+    async Task IExportSource.ExportAsync(string format, string scope, bool includeEmails)
     {
         var exportColumns = columns.Where(c => c.ExportValue is not null).ToList();
         var source = LoadExportRows is not null
             ? await LoadExportRows(scope)
             : scope == "all" && AllItems is not null ? AllItems : Items;
-        var rows = Ordered(source).Select(item => exportColumns.Select(c => ExportCell(c.ExportValue!(item))).ToArray()).ToArray();
-        await JS.InvokeVoidAsync("tableExport.download", format, ExportName, exportColumns.Select(c => c.Title).ToArray(), rows);
+        var emailColumns = includeEmails ? EmailColumns ?? [] : [];
+        var rows = Ordered(source)
+            .Select(item => exportColumns.Select(c => ExportCell(c.ExportValue!(item)))
+                .Concat(emailColumns.Select(c => ExportCell(c.Value(item)))).ToArray())
+            .ToArray();
+        var titles = exportColumns.Select(c => c.Title).Concat(emailColumns.Select(c => c.Title)).ToArray();
+        await JS.InvokeVoidAsync("tableExport.download", format, ExportName, titles, rows);
     }
 
     private static object ExportCell(object? value) => value switch

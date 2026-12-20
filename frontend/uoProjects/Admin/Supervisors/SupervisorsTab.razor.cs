@@ -11,6 +11,8 @@ public partial class SupervisorsTab
     [Inject] private SupervisorsService Supervisors { get; set; } = default!;
     [Inject] private NavigationManager Nav { get; set; } = default!;
 
+    private static readonly EmailColumn<Supervisor>[] EmailColumns = [new("Email", s => s.ContactEmail)];
+
     [CascadingParameter] public AdminActions Actions { get; set; } = default!;
     [Parameter, EditorRequired] public AdminData Data { get; set; } = default!;
     [Parameter, EditorRequired] public string BasePath { get; set; } = "";

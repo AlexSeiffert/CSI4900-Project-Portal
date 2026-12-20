@@ -48,6 +48,16 @@ public class ProjectsService(HttpClient httpClient, NotificationService notifica
         return SendAsync<Project>(HttpMethod.Put, $"api/v1/projects/{id}", request, "Could not save the project.");
     }
 
+    public Task<ProjectsChanged?> ArchiveAllAsync()
+    {
+        return SendAsync<ProjectsChanged>(HttpMethod.Post, "api/v1/projects/archive-all", null, "Could not archive the projects.");
+    }
+
+    public Task<ProjectsChanged?> UnarchiveAllAsync()
+    {
+        return SendAsync<ProjectsChanged>(HttpMethod.Post, "api/v1/projects/unarchive-all", null, "Could not unarchive the projects.");
+    }
+
     public Task<bool> DeleteAsync(Guid id)
     {
         return SendAsync(HttpMethod.Delete, $"api/v1/projects/{id}", "Could not delete the project.");
