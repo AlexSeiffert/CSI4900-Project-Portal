@@ -4,21 +4,23 @@ namespace uoProjects.Inquiries;
 
 public static class OutlookLink
 {
-    public const string ComposeUrl = "https://outlook.office.com/mail/deeplink/compose";
-
+    public const string ComposeUrl = "https://outlook.office.com/mail/0/deeplink/compose";
+    public const int MaxComposeUrlLength = 8000;
     public static string ReviewPath(Guid inquiryId) => $"supervisor-home/inquiries/{inquiryId}";
-
-    // To: the supervisor. CC: every other member. The body is the message plus the one review link.
+    public static string Subject(Inquiry inquiry) => $"Honours project request: {inquiry.Project?.Title ?? "General inquiry"}";
+    public static string Cc(Inquiry inquiry, Guid senderId) => string.Join(",", (inquiry.Members ?? [])
+        .Where(m => m.StudentId != senderId && !string.IsNullOrEmpty(m.Email)).Select(m => m.Email));
+    public static string Body(Inquiry inquiry, string baseUri) =>
+        $"{inquiry.Message}\n\nReview our request, résumés and transcripts here: {baseUri.TrimEnd('/')}/{ReviewPath(inquiry.Id)}".TrimStart();
+    private static string Url(Inquiry inquiry, Guid senderId, string body) =>
+        $"{ComposeUrl}?popout=1&to={Uri.EscapeDataString(inquiry.Supervisor?.ContactEmail ?? "")}&cc={Uri.EscapeDataString(Cc(inquiry, senderId))}" +
+        $"&subject={Uri.EscapeDataString(Subject(inquiry))}&body={Uri.EscapeDataString(body)}";
+    public static bool UsesShortBody(Inquiry inquiry, Guid senderId, string baseUri) =>
+        Url(inquiry, senderId, Body(inquiry, baseUri)).Length > MaxComposeUrlLength;
     public static string Build(Inquiry inquiry, Guid senderId, string baseUri)
     {
-        var to = inquiry.Supervisor?.ContactEmail ?? "";
-        var cc = string.Join(",", (inquiry.Members ?? [])
-            .Where(member => member.StudentId != senderId && !string.IsNullOrEmpty(member.Email))
-            .Select(member => member.Email));
-        var subject = $"Honours project request: {inquiry.Project?.Title ?? "General inquiry"}";
-        var link = baseUri.TrimEnd('/') + "/" + ReviewPath(inquiry.Id);
-        var body = $"{inquiry.Message}\n\nReview our request, résumés and transcripts here: {link}".TrimStart();
-        return $"{ComposeUrl}?to={Uri.EscapeDataString(to)}&cc={Uri.EscapeDataString(cc)}" +
-               $"&subject={Uri.EscapeDataString(subject)}&body={Uri.EscapeDataString(body)}";
+        var url = Url(inquiry, senderId, Body(inquiry, baseUri));
+        return url.Length <= MaxComposeUrlLength ? url : Url(inquiry, senderId,
+            $"Please review our full request, résumés and transcripts here: {baseUri.TrimEnd('/')}/{ReviewPath(inquiry.Id)}");
     }
 }

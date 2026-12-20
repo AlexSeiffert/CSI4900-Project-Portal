@@ -12,11 +12,10 @@ public sealed record Inquiry(
     List<InquiryMember>? Members = null,
     Supervisor? Supervisor = null,
     Project? Project = null,
-    List<InquiryAttachment>? Attachments = null
-)
-{
-    public const int MessageMaxLength = 2000;
-}
+    List<InquiryAttachment>? Attachments = null,
+    DateTime? SentAt = null,
+    Guid? SentByStudentId = null
+);
 
 public sealed record InquiryMember(Guid StudentId, InquiryResponse Response, string? DisplayName = null, string? Email = null);
 

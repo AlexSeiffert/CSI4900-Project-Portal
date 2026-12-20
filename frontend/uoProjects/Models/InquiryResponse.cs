@@ -4,5 +4,6 @@ public enum InquiryResponse
 {
     Pending,
     Accepted,
-    Declined
+    Declined,
+    Ineligible
 }
