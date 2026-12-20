@@ -12,6 +12,7 @@ public class InquiryServiceTests
 {
     private readonly Mock<IInquiryRepository> _repository = new();
     private readonly Mock<IProjectRepository> _projects = new();
+    private readonly Mock<ISettingsRepository> _settings = new();
     private readonly Mock<IAttachmentStorage> _storage = new();
 
     private static readonly Guid Creator = Guid.NewGuid();
@@ -20,13 +21,14 @@ public class InquiryServiceTests
 
     public InquiryServiceTests()
     {
+        _settings.Setup(settings => settings.GetSettings(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
         _repository.Setup(repository => repository.GetMemberEmails(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<Guid, string>());
     }
 
     private InquiryService CreateService()
     {
-        return new(_repository.Object, _projects.Object, _storage.Object);
+        return new(_repository.Object, _projects.Object, _settings.Object, _storage.Object);
     }
 
     private Inquiry Stored(InquiryStatus status, params (Guid Student, InquiryResponse Response)[] members)
@@ -200,6 +202,31 @@ public class InquiryServiceTests
 
         Assert.Equal(ErrorType.Validation, exception.Type);
         _repository.Verify(repository => repository.FindStudentIdByEmail(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task AddMember_UsesTheConfiguredGroupSize()
+    {
+        _settings.Setup(settings => settings.GetSettings(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings { MaxGroupSize = 4 });
+        var inquiry = Stored(InquiryStatus.Draft, (Creator, InquiryResponse.Pending), (Friend, InquiryResponse.Pending), (Guid.NewGuid(), InquiryResponse.Pending));
+        _repository.Setup(repository => repository.FindStudentIdByEmail("fourth@x.test", It.IsAny<CancellationToken>())).ReturnsAsync(Guid.NewGuid());
+
+        await CreateService().AddMember(inquiry.Id, new AddInquiryMember { Email = "fourth@x.test" }, new Caller(Creator));
+
+        _repository.Verify(repository => repository.AddMember(It.IsAny<InquiryMember>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task AddMember_RejectsAMemberOverAReducedGroupSize()
+    {
+        _settings.Setup(settings => settings.GetSettings(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings { MaxGroupSize = 2 });
+        var inquiry = Stored(InquiryStatus.Draft, (Creator, InquiryResponse.Pending), (Friend, InquiryResponse.Pending));
+
+        var exception = await Assert.ThrowsAsync<ServiceException>(() =>
+            CreateService().AddMember(inquiry.Id, new AddInquiryMember { Email = "third@x.test" }, new Caller(Creator)));
+
+        Assert.Equal(ErrorType.Validation, exception.Type);
+        Assert.Contains("at most 2", exception.Message);
     }
 
     [Fact]

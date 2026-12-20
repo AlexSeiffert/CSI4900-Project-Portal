@@ -27,7 +27,7 @@ public class DtoResponseSerializationTests
 
         var projects = await new ProjectService(new ProjectRepository(db)).GetProjects();
         var topics = await new TopicService(new TopicRepository(db)).GetTopics();
-        var inquiries = await new InquiryService(new InquiryRepository(db), new ProjectRepository(db), Mock.Of<IAttachmentStorage>()).GetInquiries();
+        var inquiries = await new InquiryService(new InquiryRepository(db), new ProjectRepository(db), new SettingsRepository(db), Mock.Of<IAttachmentStorage>()).GetInquiries();
         var students = await new StudentService(new StudentRepository(db)).GetStudents();
         var supervisors = await new SupervisorService(new SupervisorRepository(db)).GetSupervisors();
 

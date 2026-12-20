@@ -49,15 +49,15 @@ curl -s "$Auth__Authority/token?grant_type=password" -H "apikey: $SUPABASE_PUBLI
 Test accounts on the real database (passwords from a teammate, or set one with
 `mise x -- node db/seed/users.mjs modify --email <email> --password '<new>'`):
 
-Some example users we created are:
+You need one test account per role (a second student and a second supervisor help for the walkthrough):
 
-| Role | Name | Email |
-| --- | --- | --- |
-| student | Alex Morgan | alex.morgan@test-student.dev |
-| student | Maya Singh | maya.singh@test-student.dev |
-| supervisor | Dr. Marcus Ahmed | marcus.ahmed@test-supervisor.dev |
-| supervisor | Dr. Elena Chen | elena.chen@test-supervisor.dev |
-| admin | Sam Taylor | sam.taylor@test-admin.dev |
+| Role | Email |
+| --- | --- |
+| student (student 1) | `<student 1 email>` |
+| student (student 2) | `<student 2 email>` |
+| supervisor (supervisor 1) | `<supervisor 1 email>` |
+| supervisor (supervisor 2) | `<supervisor 2 email>` |
+| admin | `<admin email>` |
 
 To find a user's id, check Supabase: **Authentication → Users** in the dashboard, then copy the **UID** next to their email.
 
@@ -73,19 +73,19 @@ To call an endpoint, click it, click **Try it out**, fill in the fields and clic
 | Log in as | Try | Expect |
 | --- | --- | --- |
 | anyone | `GET /topics`, `GET /supervisors`, `GET /projects` | lists |
-| anyone | `GET /projects/statuses/available`, `GET /projects/supervisors/<Elena's id>` | filtered lists |
-| Marcus | `POST /projects` (body below) | **201**, you own it |
-| Marcus | `PUT` then `DELETE /projects/<your new project's id>` | **200**, then **204** |
-| Marcus | `PUT /supervisors/<Marcus's id>` with your profile fields | **200** |
-| Alex | `GET /students`, `GET /students/<Alex's id>` | just yourself |
-| Alex | `GET /inquiries`, `GET /inquiries/<one of Alex's inquiry ids>` | your inquiries only |
-| Alex | `POST /inquiries` (body below) | **201**, status `draft`, Alex is the first member |
-| Alex | `POST /inquiries/<id>/members` with `{ "email": "maya.singh@test-student.dev" }` | **200**, Maya is a member |
-| Alex | `POST /inquiries/<id>/send` | **200**, status `sent` |
-| Elena | `POST /inquiries/<id>/offer` | **200**, status `offered` |
-| Alex, then Maya | `POST /inquiries/<id>/respond` with `{ "accept": true }` | **200**, `matched` once both have answered |
-| Alex | `PUT /students/<Alex's id>/saved-projects/<any project id>` | **204**, then it shows in `GET .../saved-projects` |
-| Sam | `GET /students`, `GET /inquiries` | everything |
+| anyone | `GET /projects/statuses/available`, `GET /projects/supervisors/<supervisor 2's id>` | filtered lists |
+| Supervisor 1 | `POST /projects` (body below) | **201**, you own it |
+| Supervisor 1 | `PUT` then `DELETE /projects/<your new project's id>` | **200**, then **204** |
+| Supervisor 1 | `PUT /supervisors/<supervisor 1's id>` with your profile fields | **200** |
+| Student 1 | `GET /students`, `GET /students/<student 1's id>` | just yourself |
+| Student 1 | `GET /inquiries`, `GET /inquiries/<one of student 1's inquiry ids>` | your inquiries only |
+| Student 1 | `POST /inquiries` (body below) | **201**, status `draft`, student 1 is the first member |
+| Student 1 | `POST /inquiries/<id>/members` with `{ "email": "<student 2 email>" }` | **200**, student 2 is a member |
+| Student 1 | `POST /inquiries/<id>/send` | **200**, status `sent` |
+| Supervisor 2 | `POST /inquiries/<id>/offer` | **200**, status `offered` |
+| Student 1, then student 2 | `POST /inquiries/<id>/respond` with `{ "accept": true }` | **200**, `matched` once both have answered |
+| Student 1 | `PUT /students/<student 1's id>/saved-projects/<any project id>` | **204**, then it shows in `GET .../saved-projects` |
+| Admin | `GET /students`, `GET /inquiries` | everything |
 
 ### Request bodies
 
@@ -98,13 +98,13 @@ For `POST /projects` (paste it over Swagger's example):
 For `POST /inquiries`. The project's supervisor becomes the inquiry's supervisor; the message is at most 2000 characters:
 
 ```json
-{ "projectId": "<one of Elena's project ids>", "message": "Hi!" }
+{ "projectId": "<one of supervisor 2's project ids>", "message": "Hi!" }
 ```
 
 ### Permission checks
 
-As Marcus, editing Elena's project or profile gives **403**. As Alex, `GET /students/<Maya's id>` gives
-**404**, and saving into Maya's list gives **403**. As Sam, editing anything works.
+As supervisor 1, editing supervisor 2's project or profile gives **403**. As student 1, `GET /students/<student 2's id>` gives
+**404**, and saving into student 2's list gives **403**. As the admin, editing anything works.
 
 ### Status codes
 
@@ -136,6 +136,9 @@ Every path starts with `/api/v1`.
 | --- | --- | --- | --- |
 | **Topics** | | | |
 | GET | `/topics` | List all topics | 200 |
+| **Settings** | | | |
+| GET | `/settings` | The site settings: `{ "maxGroupSize": n }` | 200 |
+| PUT | `/settings` | Change `maxGroupSize`, 1 to 10 (admin) | 200 |
 | **Projects** | | | |
 | GET | `/projects` | List projects, newest first | 200 |
 | GET | `/projects/<id>` | One project with its supervisor, topics and inquiries | 200 |
@@ -144,6 +147,8 @@ Every path starts with `/api/v1`.
 | GET | `/projects/statuses/<status>` | Projects that are `available`, `unavailable` or `archived` | 200 |
 | POST | `/projects` | Create a project (supervisors; you become the owner) | 201 |
 | PUT | `/projects/<id>` | Edit a project (owner or admin) | 200 |
+| POST | `/projects/archive-all` | Archive every project that isn't archived (admin); returns `{ "count": n }` | 200 |
+| POST | `/projects/unarchive-all` | Make every archived project `available` again (admin); returns `{ "count": n }` | 200 |
 | DELETE | `/projects/<id>` | Delete a project (owner or admin) | 204 |
 | **Inquiries** | | | |
 | GET | `/inquiries` | List the inquiries you're part of (admins: all), each with its members | 200 |
@@ -152,7 +157,7 @@ Every path starts with `/api/v1`.
 | GET | `/inquiries/supervisors/<supervisor id>` | Inquiries sent to a supervisor | 200 |
 | GET | `/inquiries/projects/<project id>` | Inquiries about a project | 200 |
 | POST | `/inquiries` | Create a draft request about a project (students; you're the creator and first member) | 201 |
-| POST | `/inquiries/<id>/members` | Add a friend by email (creator, draft only, 3 students max) | 200 |
+| POST | `/inquiries/<id>/members` | Add a friend by email (creator, draft only, up to the group size setting) | 200 |
 | DELETE | `/inquiries/<id>/members/<student id>` | Leave a request, or (creator) remove a friend from a draft | 204 |
 | POST | `/inquiries/<id>/send` | Mark a draft as sent, after emailing it (a member) | 200 |
 | POST | `/inquiries/<id>/offer` | Offer a match on a sent request (its supervisor) | 200 |
@@ -176,7 +181,7 @@ Every path starts with `/api/v1`.
 
 ### Inquiries
 
-An inquiry is a request from up to three students (the creator plus two friends) to the supervisor of a
+An inquiry is a request from a group of students (the creator plus friends), up to the group size an admin sets in settings (3 by default), to the supervisor of a
 project. It moves through these statuses:
 
 | Status | How it gets there |
@@ -195,7 +200,7 @@ Upload and view links come from Supabase Storage. The API calls Storage with the
 it needs a real Supabase login (not the Development id) plus `Supabase:Url` (or `Auth:Authority`, from which it
 is derived) and `Supabase:PublishableKey` (or `SUPABASE_PUBLISHABLE_KEY`). Without them those endpoints return
 **503**. The in-memory sample data has inquiries in every status, with login emails like
-`alex.morgan@example.test` so friends can be added by email.
+`<student>@example.test` so friends can be added by email.
 
 ## 5. Tests
 

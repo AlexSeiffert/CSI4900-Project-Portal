@@ -15,7 +15,7 @@ public partial class TopicInsights
     {
         var rows = Data.Topics.Select(topic =>
         {
-            var projects = Data.Projects.Where(p => Data.TopicsOf(p.Id).Any(t => t.Id == topic.Id)).ToList();
+            var projects = Data.ActiveProjects.Where(p => Data.TopicsOf(p.Id).Any(t => t.Id == topic.Id)).ToList();
             var inquiries = projects.SelectMany(p => Data.InquiriesFor(p.Id)).ToList();
             return (topic.Name, inquiries);
         }).ToList();

@@ -1,0 +1,149 @@
+@namespace uoProjects.Admin
+@inject SettingsService Settings
+@inject ProjectsService Projects
+@inject IDialogService Dialogs
+
+@if (loadFailed)
+{
+    <ErrorState Message="Could not load the settings." OnRetry="LoadAsync" />
+}
+else if (!loaded)
+{
+    <LoadingState Layout="LoadingState.SkeletonLayout.Detail" Message="Loading settings…" />
+}
+else
+{
+    <form class="card max-w-xl space-y-5" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+        <h2 class="text-lg font-semibold">Inquiry groups</h2>
+        <FormField Label="Most students in a group">
+            <input class="field" type="number" inputmode="numeric" min="@AppSettings.SmallestGroupSize" max="@AppSettings.LargestGroupSize"
+                   @bind="groupSize" @bind:event="oninput" disabled="@Preview" required />
+        </FormField>
+        <p class="text-sm text-text-secondary">
+            An integer between @AppSettings.SmallestGroupSize and @AppSettings.LargestGroupSize.
+            Bigger groups keep their members, they just can't add more.
+        </p>
+        <CascadingValue Value="actions" IsFixed="true">
+            <SaveBar Busy="busy" Saved="saved" Error="@error" />
+        </CascadingValue>
+    </form>
+
+    <div class="card mt-4 max-w-xl space-y-4">
+        <h2 class="text-lg font-semibold">Projects</h2>
+        <p class="text-sm text-text-secondary">
+            Archived projects stop taking inquiries. Unarchiving makes every archived project available again.
+        </p>
+        <div class="flex flex-wrap items-center gap-3">
+            <MudButton Variant="Variant.Outlined" DropShadow="false" Ripple="false" Class="btn btn-secondary btn-sm"
+                       Disabled="@(Preview || archiving)" OnClick="() => SetAllArchivedAsync(true)">Archive all</MudButton>
+            <MudButton Variant="Variant.Outlined" DropShadow="false" Ripple="false" Class="btn btn-secondary btn-sm"
+                       Disabled="@(Preview || archiving)" OnClick="() => SetAllArchivedAsync(false)">Unarchive all</MudButton>
+            @if (archiveError is not null)
+            {
+                <MudAlert Severity="Severity.Error" Variant="Variant.Text" NoIcon="true" Class="alert">@archiveError</MudAlert>
+            }
+            else if (archiveResult is not null)
+            {
+                <p role="status" class="inline-flex items-center gap-1.5 text-sm font-semibold text-success-text">
+                    <Icon Name="check" StrokeWidth="2.5" />
+                    @archiveResult
+                </p>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Preview { get; set; }
+
+    private AdminActions actions = default!;
+    private int groupSize = AppSettings.DefaultGroupSize;
+    private bool loaded;
+    private bool loadFailed;
+    private bool busy;
+    private bool saved;
+    private string? error;
+    private bool archiving;
+    private string? archiveError;
+    private string? archiveResult;
+
+    protected override Task OnInitializedAsync()
+    {
+        actions = new AdminActions(Preview ? null : () => Task.CompletedTask);
+        if (Preview)
+        {
+            loaded = true;
+            return Task.CompletedTask;
+        }
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loadFailed = false;
+        var settings = await Settings.GetAsync();
+        loadFailed = settings is null;
+        loaded = settings is not null;
+        groupSize = settings?.MaxGroupSize ?? groupSize;
+    }
+
+    private async Task SetAllArchivedAsync(bool archive)
+    {
+        if (Preview || archiving || !await BulkArchive.ConfirmAsync(Dialogs, archive))
+        {
+            return;
+        }
+
+        archiving = true;
+        archiveError = null;
+        archiveResult = null;
+        try
+        {
+            if (await (archive ? Projects.ArchiveAllAsync() : Projects.UnarchiveAllAsync()) is { } changed)
+            {
+                archiveResult = $"{changed.Count} {(changed.Count == 1 ? "project" : "projects")} {(archive ? "archived" : "unarchived")}.";
+            }
+            else
+            {
+                archiveError = "Changes could not be saved.";
+            }
+        }
+        finally
+        {
+            archiving = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (Preview || busy)
+        {
+            return;
+        }
+        if (groupSize is < AppSettings.SmallestGroupSize or > AppSettings.LargestGroupSize)
+        {
+            error = $"Choose a number from {AppSettings.SmallestGroupSize} to {AppSettings.LargestGroupSize}.";
+            return;
+        }
+
+        busy = true;
+        saved = false;
+        error = null;
+        try
+        {
+            if (await Settings.UpdateAsync(new UpdateAppSettings(groupSize)) is { } updated)
+            {
+                groupSize = updated.MaxGroupSize;
+                saved = true;
+            }
+            else
+            {
+                error = "Changes could not be saved.";
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

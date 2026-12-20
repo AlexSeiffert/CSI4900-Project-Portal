@@ -13,5 +13,6 @@ public interface IProjectService
     Task<DTOs.Project> GetProjectById(Guid projectId, CancellationToken cancellationToken = default);
     Task<DTOs.Project> CreateProject(CreateProject request, CancellationToken cancellationToken = default);
     Task<DTOs.Project> UpdateProject(Guid projectId, UpdateProject request, CancellationToken cancellationToken = default);
+    Task<int> SetArchivedForAll(bool archived, CancellationToken cancellationToken = default);
     Task DeleteProject(Guid projectId, CancellationToken cancellationToken = default);
 }

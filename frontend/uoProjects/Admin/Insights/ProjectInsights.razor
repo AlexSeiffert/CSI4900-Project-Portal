@@ -10,8 +10,8 @@
         }
     </Panel>
 
-    <Panel Title="Projects by status" Description="Open projects take inquiries; unavailable and archived ones don't.">
-        @if (Data.Projects.Count == 0)
+    <Panel Title="Projects by status" Description="Open projects take inquiries; unavailable ones don't. Archived projects aren't counted.">
+        @if (statuses.Sum(s => s.Count) == 0)
         {
             <p class="text-text-secondary">No projects yet.</p>
         }
@@ -26,7 +26,7 @@
                         <span class="size-2.5 shrink-0 rounded-full" style="background: @status.Color"></span>
                         <span class="text-text-secondary">@status.Label</span>
                         <span class="ml-auto font-semibold tabular-nums">@status.Count</span>
-                        <span class="w-10 text-right tabular-nums text-text-secondary">@InsightMath.Percent(status.Count, Data.Projects.Count)%</span>
+                        <span class="w-10 text-right tabular-nums text-text-secondary">@InsightMath.Percent(status.Count, statuses.Sum(s => s.Count))%</span>
                     </li>
                 }
             </ul>

@@ -17,7 +17,8 @@ private const int Top = 10;
 
     protected override void OnParametersSet()
     {
-        var top = Data.Projects
+        var active = Data.ActiveProjects;
+        var top = active
             .OrderByDescending(p => Data.InquiriesFor(p.Id).Count()).ThenByDescending(p => Data.SavesOf(p.Id))
             .Take(Top).ToList();
         popular = new
@@ -31,8 +32,8 @@ private const int Top = 10;
                 new { name = "Saves", color = "stage-1", type = "line", data = top.Select(p => Data.SavesOf(p.Id)) },
             },
         };
-        statuses = [.. Enum.GetValues<ProjectStatus>().Select(status =>
-            (Display.Project(status).Label, Data.Projects.Count(p => p.Status == status), Display.Project(status).Color))];
+        statuses = [.. Enum.GetValues<ProjectStatus>().Where(status => status != ProjectStatus.Archived).Select(status =>
+            (Display.Project(status).Label, active.Count(p => p.Status == status), Display.Project(status).Color))];
         ring = new
         {
             caption = "projects",

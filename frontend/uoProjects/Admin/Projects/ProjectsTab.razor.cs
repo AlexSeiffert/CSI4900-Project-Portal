@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using MudBlazor;
 using System.Web;
 using uoProjects.Components;
 using uoProjects.Models;
@@ -12,6 +13,7 @@ public partial class ProjectsTab : IDisposable
     [Inject] private TopicsService Topics { get; set; } = default!;
     [Inject] private SupervisorsService Supervisors { get; set; } = default!;
     [Inject] private NavigationManager Nav { get; set; } = default!;
+    [Inject] private IDialogService Dialogs { get; set; } = default!;
 
     [Parameter] public AdminData? Data { get; set; }
     [Parameter, EditorRequired] public string BasePath { get; set; } = "";
@@ -24,6 +26,9 @@ public partial class ProjectsTab : IDisposable
     private List<FilterChips.Option> filters = [];
     private List<Topic>? topics;
     private List<Supervisor>? supervisors;
+
+    private IReadOnlyList<EmailColumn<ProjectPageRow>> EmailColumns =>
+        [new("Supervisor email", row => supervisors?.FirstOrDefault(s => s.UserId == row.Project.SupervisorId)?.ContactEmail)];
     private Task? optionsLoad;
     private bool optionsFailed;
     private (Guid Id, bool Status)? editor;
@@ -288,6 +293,41 @@ public partial class ProjectsTab : IDisposable
             var update = new UpdateProject(project.Title, project.Description, project.ExternalUrl,
                 status, [.. (project.Topics ?? []).Select(t => t.Id)], supervisor);
             if (await Projects.UpdateAsync(project.Id, update) is null)
+            {
+                error = "Changes could not be saved.";
+                return;
+            }
+
+            recentPages.Clear();
+            await OnChanged.InvokeAsync();
+            if (!lifetime.IsCancellationRequested)
+            {
+                await RetryAsync();
+            }
+        }
+        finally
+        {
+            busy = null;
+        }
+    }
+
+    private async Task SetAllArchivedAsync(bool archive)
+    {
+        if (TableUnavailable || Data is not null)
+        {
+            return;
+        }
+
+        if (!await BulkArchive.ConfirmAsync(Dialogs, archive))
+        {
+            return;
+        }
+
+        busy = Guid.Empty;
+        error = null;
+        try
+        {
+            if (await (archive ? Projects.ArchiveAllAsync() : Projects.UnarchiveAllAsync()) is null)
             {
                 error = "Changes could not be saved.";
                 return;

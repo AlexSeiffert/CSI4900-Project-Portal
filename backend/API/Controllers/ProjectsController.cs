@@ -94,6 +94,22 @@ public class ProjectsController(IProjectService service, ISupervisorService supe
         return await _service.UpdateProject(projectId, request, cancellationToken);
     }
 
+    [Authorize(Policy = "Admin")]
+    [HttpPost("archive-all")]
+    [ProducesResponseType<ProjectsChanged>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ProjectsChanged>> ArchiveAll(CancellationToken cancellationToken)
+    {
+        return new ProjectsChanged { Count = await _service.SetArchivedForAll(true, cancellationToken) };
+    }
+
+    [Authorize(Policy = "Admin")]
+    [HttpPost("unarchive-all")]
+    [ProducesResponseType<ProjectsChanged>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ProjectsChanged>> UnarchiveAll(CancellationToken cancellationToken)
+    {
+        return new ProjectsChanged { Count = await _service.SetArchivedForAll(false, cancellationToken) };
+    }
+
     [HttpDelete("{projectId:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
