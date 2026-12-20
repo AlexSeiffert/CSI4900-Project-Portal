@@ -7,11 +7,15 @@ namespace API.Models.Data;
 // SQL in db/migrations owns the schema. Never call Migrate or EnsureCreated here.
 public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : DbContext(options)
 {
+    public bool HideDrafts { get; set; }
+
     public DbSet<Student> Students => Set<Student>();
     public DbSet<Supervisor> Supervisors => Set<Supervisor>();
     public DbSet<Topic> Topics => Set<Topic>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<Inquiry> Inquiries => Set<Inquiry>();
+    public DbSet<StudentCommitment> StudentCommitments => Set<StudentCommitment>();
+    public DbSet<StudentFile> StudentFiles => Set<StudentFile>();
     public DbSet<InquiryAttachment> InquiryAttachments => Set<InquiryAttachment>();
     public DbSet<InquiryMember> InquiryMembers => Set<InquiryMember>();
     public DbSet<UserAccount> Users => Set<UserAccount>();
@@ -24,7 +28,13 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         model.Entity<Supervisor>().ToTable("supervisor_profiles").HasKey(x => x.UserId);
         model.Entity<Topic>().ToTable("topics");
         model.Entity<Project>().ToTable("projects");
-        model.Entity<Inquiry>().ToTable("inquiries");
+        model.Entity<Inquiry>().ToTable("inquiries").HasQueryFilter(i => !HideDrafts || i.Status != InquiryStatus.Draft);
+        model.Entity<StudentCommitment>().ToTable("student_commitments").HasKey(x => x.StudentId);
+        model.Entity<Inquiry>().HasIndex(x => new { x.StudentId, x.RequestKey }).IsUnique();
+        model.Entity<StudentFile>().ToTable("student_files");
+        model.Entity<StudentFile>().HasIndex(x => new { x.StudentId, x.Kind }).IsUnique();
+        model.Entity<StudentFile>().HasOne<Student>().WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        model.Entity<StudentFile>().Property(x => x.Kind).HasColumnType("public.attachment_kind");
         model.Entity<InquiryAttachment>().ToTable("inquiry_attachments");
         model.Entity<InquiryMember>().ToTable("inquiry_members").HasKey(x => new { x.InquiryId, x.StudentId });
         model.Entity<UserAccount>().ToTable("users");

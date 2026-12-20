@@ -4,6 +4,8 @@ namespace API.DTOs;
 
 public class Inquiry : AuditableDto<Guid>
 {
+    public DateTime? SentAt { get; set; }
+    public Guid? SentByStudentId { get; set; }
     public Guid StudentId { get; set; }
     public Guid SupervisorId { get; set; }
     public Guid? ProjectId { get; set; }

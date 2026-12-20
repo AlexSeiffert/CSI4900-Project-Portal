@@ -77,14 +77,71 @@ public class InquiryRepository(ApplicationDbContext db) : IInquiryRepository
     {
         try
         {
+            await using var transaction = _db.Database.IsRelational() ? await _db.Database.BeginTransactionAsync(cancellationToken) : null;
+            if (_db.Database.IsNpgsql())
+                await _db.Database.ExecuteSqlAsync($"select pg_advisory_xact_lock(hashtextextended({$"inquiry:{inquiry.StudentId}:{inquiry.RequestKey}"}, 0))", cancellationToken);
+            if (inquiry.RequestKey is { } key && await FindByRequestKey(inquiry.StudentId, key, cancellationToken) is { } existing)
+                return existing;
             _db.Inquiries.Add(inquiry);
             await _db.SaveChangesAsync(cancellationToken);
+            if (transaction is not null) await transaction.CommitAsync(cancellationToken);
             return await InquiryWithRelations().SingleAsync(saved => saved.Id == inquiry.Id, cancellationToken);
         }
         catch (Exception exception) when (exception is not RepositoryException)
         {
             throw new RepositoryException(nameof(CreateInquiry), exception);
         }
+    }
+
+    public Task<Inquiry?> FindByRequestKey(Guid studentId, Guid requestKey, CancellationToken cancellationToken = default) =>
+        InquiryWithRelations().SingleOrDefaultAsync(i => i.StudentId == studentId && i.RequestKey == requestKey, cancellationToken);
+
+    public async Task<bool> IsCommitted(Guid studentId, CancellationToken cancellationToken = default)
+    {
+        if (_db.Database.IsNpgsql())
+            return await _db.Database.SqlQuery<bool>($"select public.student_is_committed({studentId}) as \"Value\"").SingleAsync(cancellationToken);
+        return await _db.StudentCommitments.AnyAsync(c => c.StudentId == studentId, cancellationToken);
+    }
+
+    public async Task<Inquiry> MarkSent(Guid inquiryId, Guid studentId, CancellationToken cancellationToken = default)
+    {
+        if (_db.Database.IsNpgsql())
+        {
+            await ExecuteWorkflow($"select public.confirm_inquiry_sent({inquiryId})", nameof(MarkSent), cancellationToken);
+            _db.ChangeTracker.Clear();
+        }
+        else
+        {
+            var inquiry = await _db.Inquiries.SingleAsync(i => i.Id == inquiryId, cancellationToken);
+            if (inquiry.Status == InquiryStatus.Draft)
+            {
+                inquiry.Status = InquiryStatus.Sent;
+                inquiry.SentAt = DateTime.UtcNow;
+                inquiry.SentByStudentId = studentId;
+                await _db.SaveChangesAsync(cancellationToken);
+            }
+        }
+        return (await GetInquiryById(inquiryId, cancellationToken))!;
+    }
+
+    public async Task<Inquiry> Offer(Guid inquiryId, CancellationToken cancellationToken = default)
+    {
+        if (_db.Database.IsNpgsql())
+        {
+            await ExecuteWorkflow($"select public.offer_inquiry({inquiryId})", nameof(Offer), cancellationToken);
+            _db.ChangeTracker.Clear();
+        }
+        else
+        {
+            var inquiry = await _db.Inquiries.Include(i => i.Members).SingleAsync(i => i.Id == inquiryId, cancellationToken);
+            foreach (var member in inquiry.Members)
+                if (await IsCommitted(member.StudentId, cancellationToken)) member.Response = InquiryResponse.Ineligible;
+            if (!inquiry.Members.Any(m => m.Response == InquiryResponse.Pending))
+                throw new RepositoryException(nameof(Offer), new InvalidOperationException("No eligible students remain."), ErrorType.Conflict);
+            inquiry.Status = InquiryStatus.Offered;
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        return (await GetInquiryById(inquiryId, cancellationToken))!;
     }
 
     // Null when no student has that email. Postgres never lets the caller read other users' rows,
@@ -137,6 +194,29 @@ public class InquiryRepository(ApplicationDbContext db) : IInquiryRepository
         }
     }
 
+    public async Task UpdateDraft(Inquiry inquiry, string? message, IReadOnlyList<Guid> memberIds, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = _db.Database.IsRelational() ? await _db.Database.BeginTransactionAsync(cancellationToken) : null;
+        if (_db.Database.IsNpgsql())
+        {
+            await _db.Database.ExecuteSqlAsync($"select 1 from public.inquiries where id = {inquiry.Id} for update", cancellationToken);
+            await _db.Entry(inquiry).ReloadAsync(cancellationToken);
+            foreach (var member in inquiry.Members.ToList()) _db.Entry(member).State = EntityState.Detached;
+            inquiry.Members.Clear();
+            await _db.Entry(inquiry).Collection(i => i.Members).Query().LoadAsync(cancellationToken);
+            if (inquiry.Status != InquiryStatus.Draft)
+                throw API.Exceptions.ServiceException.Validation(nameof(UpdateDraft), "This request has already been sent.");
+        }
+        var removed = inquiry.Members.Where(m => !memberIds.Contains(m.StudentId)).ToList();
+        _db.InquiryMembers.RemoveRange(removed);
+        await _db.SaveChangesAsync(cancellationToken);
+        inquiry.Message = message;
+        foreach (var id in memberIds.Where(id => inquiry.Members.All(m => m.StudentId != id)))
+            inquiry.Members.Add(new InquiryMember { InquiryId = inquiry.Id, StudentId = id });
+        await _db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+    }
+
     public async Task AddMember(InquiryMember member, CancellationToken cancellationToken = default)
     {
         try
@@ -182,36 +262,41 @@ public class InquiryRepository(ApplicationDbContext db) : IInquiryRepository
         }
     }
 
-    // Records the student's answer to an offer and, once nobody is pending, settles the inquiry.
-    // Accepting also declines every other offer the student is still pending on. All of it is one
-    // transaction. Each step is saved on its own because the database checks the members' answers
-    // before letting the status move.
     public async Task<RespondOutcome> Respond(Guid inquiryId, Guid studentId, bool accept, CancellationToken cancellationToken = default)
     {
         try
         {
             _db.ChangeTracker.Clear();
-            var relational = _db.Database.IsRelational();
-            await using var transaction = relational ? await _db.Database.BeginTransactionAsync(cancellationToken) : null;
-            var status = await Answer(inquiryId, studentId, accept, relational, cancellationToken);
-            var dropped = new List<Guid>();
-            if (accept)
+            var others = await _db.InquiryMembers.Where(m => m.StudentId == studentId && m.InquiryId != inquiryId
+                && m.Response == InquiryResponse.Pending && m.Inquiry.Status == InquiryStatus.Offered)
+                .Select(m => m.InquiryId).ToListAsync(cancellationToken);
+            InquiryStatus status;
+            if (_db.Database.IsNpgsql())
             {
-                var others = await _db.InquiryMembers
-                    .Where(member => member.StudentId == studentId && member.InquiryId != inquiryId
-                        && member.Response == InquiryResponse.Pending && member.Inquiry.Status == InquiryStatus.Offered)
-                    .Select(member => member.InquiryId).ToListAsync(cancellationToken);
-                foreach (var other in others)
+                var result = await _db.Database.SqlQuery<string>(
+                    $"select public.respond_to_inquiry_with_status({inquiryId}, {accept})::text as \"Value\"")
+                    .SingleAsync(cancellationToken);
+                status = Enum.Parse<InquiryStatus>(result, ignoreCase: true);
+                _db.ChangeTracker.Clear();
+            }
+            else
+            {
+                if (accept && await IsCommitted(studentId, cancellationToken))
+                    throw new RepositoryException(nameof(Respond), new InvalidOperationException("You have already accepted a project."), ErrorType.Conflict);
+                status = await Answer(inquiryId, studentId, accept, cancellationToken);
+                if (accept)
                 {
-                    await Answer(other, studentId, false, relational, cancellationToken);
-                    dropped.Add(other);
+                    _db.StudentCommitments.Add(new StudentCommitment { StudentId = studentId, InquiryId = inquiryId, AcceptedAt = DateTime.UtcNow });
+                    foreach (var other in others)
+                    {
+                        var inquiry = await _db.Inquiries.Include(i => i.Members).SingleAsync(i => i.Id == other, cancellationToken);
+                        inquiry.Members.Single(m => m.StudentId == studentId).Response = InquiryResponse.Ineligible;
+                        if (InquiryRules.Outcome(inquiry.Members) is { } outcome) inquiry.Status = outcome;
+                    }
+                    await _db.SaveChangesAsync(cancellationToken);
                 }
             }
-            if (transaction != null)
-            {
-                await transaction.CommitAsync(cancellationToken);
-            }
-            return new RespondOutcome(status, dropped);
+            return new RespondOutcome(status, accept ? others : []);
         }
         catch (Exception exception) when (exception is not RepositoryException)
         {
@@ -233,13 +318,8 @@ public class InquiryRepository(ApplicationDbContext db) : IInquiryRepository
         }
     }
 
-    private async Task<InquiryStatus> Answer(Guid inquiryId, Guid studentId, bool accept, bool relational, CancellationToken cancellationToken)
+    private async Task<InquiryStatus> Answer(Guid inquiryId, Guid studentId, bool accept, CancellationToken cancellationToken)
     {
-        if (relational)
-        {
-            // Two members answering at once must not both see the other as still pending.
-            await _db.Database.ExecuteSqlAsync($"select 1 from public.inquiries where id = {inquiryId} for update", cancellationToken);
-        }
         var inquiry = await _db.Inquiries.Include(row => row.Members).SingleAsync(row => row.Id == inquiryId, cancellationToken);
         var member = inquiry.Members.SingleOrDefault(row => row.StudentId == studentId);
         if (inquiry.Status != InquiryStatus.Offered || member is not { Response: InquiryResponse.Pending })
@@ -276,6 +356,15 @@ public class InquiryRepository(ApplicationDbContext db) : IInquiryRepository
         await _db.SaveChangesOrForbiddenAsync(nameof(RemoveMember), cancellationToken);
     }
 
+    private async Task ExecuteWorkflow(FormattableString sql, string operation, CancellationToken cancellationToken)
+    {
+        try { await _db.Database.ExecuteSqlAsync(sql, cancellationToken); }
+        catch (Exception exception) when (exception is not RepositoryException)
+        {
+            throw new RepositoryException(operation, exception);
+        }
+    }
+
     private static bool IsNotFound(Exception exception)
     {
         return exception is PostgresException { SqlState: PostgresErrorCodes.NoDataFound }
@@ -284,8 +373,7 @@ public class InquiryRepository(ApplicationDbContext db) : IInquiryRepository
 
     private IQueryable<Inquiry> InquiryQuery()
     {
-        return _db.Inquiries.AsNoTracking().Include(inquiry => inquiry.Members)
-            .OrderByDescending(inquiry => inquiry.CreatedAt).ThenBy(inquiry => inquiry.Id);
+        return _db.Inquiries.AsNoTracking().Include(inquiry => inquiry.Members).OrderByDescending(inquiry => inquiry.CreatedAt).ThenBy(inquiry => inquiry.Id);
     }
 
     private IQueryable<Inquiry> InquiryWithRelations()
@@ -296,7 +384,7 @@ public class InquiryRepository(ApplicationDbContext db) : IInquiryRepository
             .Include(inquiry => inquiry.Project)
             .Include(inquiry => inquiry.Members).ThenInclude(member => member.Student)
             .Include(inquiry => inquiry.Attachments)
-            .AsSplitQuery();
+            .AsSingleQuery();
     }
 
     private sealed class MemberEmailRow

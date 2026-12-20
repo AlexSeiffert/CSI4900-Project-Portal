@@ -14,6 +14,7 @@ public class InquiryServiceTests
     private readonly Mock<IProjectRepository> _projects = new();
     private readonly Mock<ISettingsRepository> _settings = new();
     private readonly Mock<IAttachmentStorage> _storage = new();
+    private readonly Mock<ISupervisorRepository> _supervisors = new();
 
     private static readonly Guid Creator = Guid.NewGuid();
     private static readonly Guid Friend = Guid.NewGuid();
@@ -22,13 +23,15 @@ public class InquiryServiceTests
     public InquiryServiceTests()
     {
         _settings.Setup(settings => settings.GetSettings(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
+        _supervisors.Setup(r => r.GetSupervisorForInquiry(SupervisorId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Supervisor { UserId = SupervisorId, AcceptingInquiries = true });
         _repository.Setup(repository => repository.GetMemberEmails(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<Guid, string>());
     }
 
     private InquiryService CreateService()
     {
-        return new(_repository.Object, _projects.Object, _settings.Object, _storage.Object);
+        return new(_repository.Object, _projects.Object, _settings.Object, _storage.Object, _supervisors.Object);
     }
 
     private Inquiry Stored(InquiryStatus status, params (Guid Student, InquiryResponse Response)[] members)
@@ -39,6 +42,10 @@ public class InquiryServiceTests
             inquiry.Members.Add(new InquiryMember { InquiryId = inquiry.Id, StudentId = student, Response = response });
         }
         _repository.Setup(repository => repository.GetInquiryById(inquiry.Id, It.IsAny<CancellationToken>())).ReturnsAsync(inquiry);
+        _repository.Setup(r => r.MarkSent(inquiry.Id, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => { inquiry.Status = InquiryStatus.Sent; return inquiry; });
+        _repository.Setup(r => r.Offer(inquiry.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => { inquiry.Status = InquiryStatus.Offered; return inquiry; });
         return inquiry;
     }
 
@@ -131,13 +138,13 @@ public class InquiryServiceTests
     public async Task CreateInquiry_StartsAsDraftWithTheProjectsSupervisorAndTheCreatorAsMember()
     {
         var project = new Project { Id = Guid.NewGuid(), SupervisorId = SupervisorId };
-        _projects.Setup(projects => projects.GetProjectById(project.Id, It.IsAny<CancellationToken>())).ReturnsAsync(project);
+        _projects.Setup(projects => projects.GetProjectForInquiry(project.Id, It.IsAny<CancellationToken>())).ReturnsAsync(project);
         Inquiry? saved = null;
         _repository.Setup(repository => repository.CreateInquiry(It.IsAny<Inquiry>(), It.IsAny<CancellationToken>()))
             .Callback((Inquiry value, CancellationToken _) => saved = value)
             .ReturnsAsync((Inquiry value, CancellationToken _) => value);
 
-        var result = await CreateService().CreateInquiry(new CreateInquiry { StudentId = Creator, ProjectId = project.Id, Message = "  Interested  " });
+        var result = await CreateService().CreateInquiry(new CreateInquiry { RequestKey = Guid.NewGuid(), StudentId = Creator, ProjectId = project.Id, Message = "  Interested  " });
 
         Assert.Equal(InquiryStatus.Draft, result.Status);
         Assert.Equal(SupervisorId, result.SupervisorId);
@@ -146,25 +153,77 @@ public class InquiryServiceTests
     }
 
     [Fact]
+    public async Task CreateInquiry_UsesTheLoadedProjectsSupervisorForEligibility()
+    {
+        var project = new Project
+        {
+            Id = Guid.NewGuid(), SupervisorId = SupervisorId,
+            Supervisor = new Supervisor { UserId = SupervisorId, AcceptingInquiries = false }
+        };
+        _projects.Setup(r => r.GetProjectForInquiry(project.Id, It.IsAny<CancellationToken>())).ReturnsAsync(project);
+
+        var exception = await Assert.ThrowsAsync<ServiceException>(() => CreateService().CreateInquiry(
+            new CreateInquiry { RequestKey = Guid.NewGuid(), StudentId = Creator, ProjectId = project.Id }));
+
+        Assert.Equal(ErrorType.Validation, exception.Type);
+        _supervisors.Verify(r => r.GetSupervisorForInquiry(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        _repository.Verify(r => r.CreateInquiry(It.IsAny<Inquiry>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(10)]
+    public async Task CreateInquiry_UsesTheConfiguredGroupSize(int maxMembers)
+    {
+        _settings.Setup(r => r.GetSettings(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings { MaxGroupSize = maxMembers });
+        var emails = Enumerable.Range(1, maxMembers - 1).Select(i => $"partner{i}@test.dev").ToList();
+        foreach (var email in emails)
+            _repository.Setup(r => r.FindStudentIdByEmail(email, It.IsAny<CancellationToken>())).ReturnsAsync(Guid.NewGuid());
+        _repository.Setup(r => r.CreateInquiry(It.IsAny<Inquiry>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Inquiry inquiry, CancellationToken _) => inquiry);
+
+        var result = await CreateService().CreateInquiry(new CreateInquiry
+        {
+            RequestKey = Guid.NewGuid(), StudentId = Creator, SupervisorId = SupervisorId, PartnerEmails = emails
+        });
+
+        Assert.Equal(maxMembers, result.Members.Count);
+    }
+
+    [Fact]
+    public async Task CreateInquiry_RejectsGroupsAboveTheConfiguredSizeBeforeLookingUpPartners()
+    {
+        _settings.Setup(r => r.GetSettings(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings { MaxGroupSize = 1 });
+
+        var exception = await Assert.ThrowsAsync<ServiceException>(() => CreateService().CreateInquiry(new CreateInquiry
+        {
+            RequestKey = Guid.NewGuid(), StudentId = Creator, SupervisorId = SupervisorId, PartnerEmails = ["partner@test.dev"]
+        }));
+
+        Assert.Equal(ErrorType.Validation, exception.Type);
+        _repository.Verify(r => r.FindStudentIdByEmail(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task CreateInquiry_RejectsAProjectThatDoesNotExist()
     {
         var exception = await Assert.ThrowsAsync<ServiceException>(() =>
-            CreateService().CreateInquiry(new CreateInquiry { StudentId = Creator, ProjectId = Guid.NewGuid() }));
+            CreateService().CreateInquiry(new CreateInquiry { RequestKey = Guid.NewGuid(), StudentId = Creator, ProjectId = Guid.NewGuid() }));
 
         Assert.Equal(ErrorType.Validation, exception.Type);
         _repository.Verify(repository => repository.CreateInquiry(It.IsAny<Inquiry>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task CreateInquiry_RejectsAMessageOverTheLimit()
+    public async Task CreateInquiry_AcceptsMessagesOverTwoThousandCharacters()
     {
-        var project = new Project { Id = Guid.NewGuid(), SupervisorId = SupervisorId };
-        _projects.Setup(projects => projects.GetProjectById(project.Id, It.IsAny<CancellationToken>())).ReturnsAsync(project);
-
-        var exception = await Assert.ThrowsAsync<ServiceException>(() => CreateService().CreateInquiry(
-            new CreateInquiry { StudentId = Creator, ProjectId = project.Id, Message = new string('x', CreateInquiry.MessageMaxLength + 1) }));
-
-        Assert.Equal(ErrorType.Validation, exception.Type);
+        var message = new string('x', 12000);
+        _repository.Setup(r => r.CreateInquiry(It.IsAny<Inquiry>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Inquiry inquiry, CancellationToken _) => inquiry);
+        var result = await CreateService().CreateInquiry(new CreateInquiry { RequestKey = Guid.NewGuid(), StudentId = Creator, SupervisorId = SupervisorId, Message = message });
+        Assert.Equal(message, result.Message);
     }
 
     [Fact]
@@ -291,7 +350,7 @@ public class InquiryServiceTests
         var result = await CreateService().MarkSent(inquiry.Id, new Caller(Friend));
 
         Assert.Equal(InquiryStatus.Sent, result.Status);
-        _repository.Verify(repository => repository.SaveInquiry(inquiry, It.IsAny<CancellationToken>()), Times.Once);
+        _repository.Verify(repository => repository.MarkSent(inquiry.Id, Friend, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -301,7 +360,7 @@ public class InquiryServiceTests
 
         var exception = await Assert.ThrowsAsync<ServiceException>(() => CreateService().MarkSent(inquiry.Id, new Caller(SupervisorId)));
 
-        Assert.Equal(ErrorType.Forbidden, exception.Type);
+        Assert.Equal(ErrorType.NotFound, exception.Type);
     }
 
     [Fact]
@@ -324,7 +383,7 @@ public class InquiryServiceTests
 
         var exception = await Assert.ThrowsAsync<ServiceException>(() => CreateService().Offer(inquiry.Id, new Caller(SupervisorId)));
 
-        Assert.Equal(ErrorType.Validation, exception.Type);
+        Assert.Equal(status == InquiryStatus.Draft ? ErrorType.NotFound : ErrorType.Validation, exception.Type);
         _repository.Verify(repository => repository.SaveInquiry(It.IsAny<Inquiry>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -339,11 +398,10 @@ public class InquiryServiceTests
     }
 
     [Theory]
-    [InlineData(InquiryStatus.Draft)]
     [InlineData(InquiryStatus.Sent)]
     [InlineData(InquiryStatus.Offered)]
     [InlineData(InquiryStatus.Matched)]
-    public async Task Close_TheSupervisorCanCloseAtAnyTime(InquiryStatus status)
+    public async Task Close_TheSupervisorCanCloseAfterSending(InquiryStatus status)
     {
         var inquiry = Stored(status);
 
@@ -408,56 +466,6 @@ public class InquiryServiceTests
     }
 
     [Fact]
-    public async Task CreateUploadUrl_SignsAPathInTheMembersOwnFolder()
-    {
-        var inquiry = Stored(InquiryStatus.Draft, (Creator, InquiryResponse.Pending), (Friend, InquiryResponse.Pending));
-        _storage.Setup(storage => storage.CreateUploadUrl(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((string path, CancellationToken _) => "https://storage/" + path);
-
-        var result = await CreateService().CreateUploadUrl(inquiry.Id, new CreateUploadUrl { Kind = AttachmentKind.Transcript }, new Caller(Friend));
-
-        Assert.StartsWith($"{Friend}/{inquiry.Id}/transcript-", result.StoragePath);
-        Assert.EndsWith(".pdf", result.StoragePath);
-        Assert.Equal("https://storage/" + result.StoragePath, result.Url);
-    }
-
-    [Fact]
-    public async Task CreateUploadUrl_ANonMemberCannot()
-    {
-        var inquiry = Stored(InquiryStatus.Draft);
-
-        var exception = await Assert.ThrowsAsync<ServiceException>(() =>
-            CreateService().CreateUploadUrl(inquiry.Id, new CreateUploadUrl { Kind = AttachmentKind.Resume }, new Caller(SupervisorId)));
-
-        Assert.Equal(ErrorType.Forbidden, exception.Type);
-    }
-
-    [Fact]
-    public async Task RegisterAttachment_SavesTheFileForTheUploader()
-    {
-        var inquiry = Stored(InquiryStatus.Sent, (Creator, InquiryResponse.Pending), (Friend, InquiryResponse.Pending));
-        _repository.Setup(repository => repository.AddAttachment(It.IsAny<InquiryAttachment>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((InquiryAttachment value, CancellationToken _) => value);
-
-        var result = await CreateService().RegisterAttachment(inquiry.Id,
-            new RegisterAttachment { StoragePath = $"{Friend}/{inquiry.Id}/resume-1.pdf", Kind = AttachmentKind.Resume, SizeBytes = 100 }, new Caller(Friend));
-
-        Assert.Equal(Friend, result.StudentId);
-        Assert.Equal(AttachmentKind.Resume, result.Kind);
-    }
-
-    [Fact]
-    public async Task RegisterAttachment_RejectsAPathInAnotherMembersFolder()
-    {
-        var inquiry = Stored(InquiryStatus.Sent, (Creator, InquiryResponse.Pending), (Friend, InquiryResponse.Pending));
-
-        var exception = await Assert.ThrowsAsync<ServiceException>(() => CreateService().RegisterAttachment(inquiry.Id,
-            new RegisterAttachment { StoragePath = $"{Creator}/{inquiry.Id}/resume-1.pdf", Kind = AttachmentKind.Resume, SizeBytes = 100 }, new Caller(Friend)));
-
-        Assert.Equal(ErrorType.Validation, exception.Type);
-    }
-
-    [Fact]
     public async Task CreateDownloadUrl_TheSupervisorCanViewAMembersFile()
     {
         var inquiry = Stored(InquiryStatus.Sent, (Creator, InquiryResponse.Pending), (Friend, InquiryResponse.Pending));
@@ -482,4 +490,128 @@ public class InquiryServiceTests
         Assert.Equal(ErrorType.NotFound, exception.Type);
         _storage.Verify(storage => storage.CreateDownloadUrl(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    [Fact]
+    public async Task CreateInquiry_ResolvesAllPartnersBeforePersisting()
+    {
+        _repository.Setup(r => r.FindStudentIdByEmail("friend@x.test", It.IsAny<CancellationToken>())).ReturnsAsync(Friend);
+        _repository.Setup(r => r.CreateInquiry(It.IsAny<Inquiry>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Inquiry value, CancellationToken _) => value);
+        var result = await CreateService().CreateInquiry(new CreateInquiry
+        { RequestKey = Guid.NewGuid(),
+            StudentId = Creator, SupervisorId = SupervisorId, PartnerEmails = ["friend@x.test"]
+        });
+        Assert.Null(result.ProjectId);
+        Assert.Equal(new[] { Creator, Friend }, result.Members.Select(m => m.StudentId));
+    }
+
+    [Theory]
+    [InlineData("missing@x.test")]
+    [InlineData("friend@x.test")]
+    [InlineData("creator@x.test")]
+    [InlineData("invalid")]
+    public async Task CreateInquiry_InvalidPartnerDoesNotPersistPartialRequest(string email)
+    {
+        _repository.Setup(r => r.FindStudentIdByEmail("friend@x.test", It.IsAny<CancellationToken>())).ReturnsAsync(Friend);
+        _repository.Setup(r => r.FindStudentIdByEmail("creator@x.test", It.IsAny<CancellationToken>())).ReturnsAsync(Creator);
+        await Assert.ThrowsAsync<ServiceException>(() => CreateService().CreateInquiry(new CreateInquiry
+        { RequestKey = Guid.NewGuid(),
+            StudentId = Creator, SupervisorId = SupervisorId, PartnerEmails = ["friend@x.test", email]
+        }));
+        _repository.Verify(r => r.CreateInquiry(It.IsAny<Inquiry>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateInquiry_RequiresExactlyOneTarget(bool both)
+    {
+        await Assert.ThrowsAsync<ServiceException>(() => CreateService().CreateInquiry(new CreateInquiry
+        { RequestKey = Guid.NewGuid(),
+            StudentId = Creator, ProjectId = both ? Guid.NewGuid() : null, SupervisorId = both ? SupervisorId : null
+        }));
+        _repository.Verify(r => r.CreateInquiry(It.IsAny<Inquiry>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateInquiry_RejectsUnavailableProjectAndPausedSupervisor()
+    {
+        var project = new Project { Id = Guid.NewGuid(), SupervisorId = SupervisorId, Status = ProjectStatus.Unavailable };
+        _projects.Setup(r => r.GetProjectForInquiry(project.Id, It.IsAny<CancellationToken>())).ReturnsAsync(project);
+        await Assert.ThrowsAsync<ServiceException>(() => CreateService().CreateInquiry(new CreateInquiry { RequestKey = Guid.NewGuid(), StudentId = Creator, ProjectId = project.Id }));
+        _supervisors.Setup(r => r.GetSupervisorForInquiry(SupervisorId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Supervisor { UserId = SupervisorId, AcceptingInquiries = false });
+        await Assert.ThrowsAsync<ServiceException>(() => CreateService().CreateInquiry(new CreateInquiry { RequestKey = Guid.NewGuid(), StudentId = Creator, SupervisorId = SupervisorId }));
+        _repository.Verify(r => r.CreateInquiry(It.IsAny<Inquiry>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LegacyFiles_AreHiddenFromPartnersAndAdmins(bool admin)
+    {
+        var inquiry = Stored(InquiryStatus.Sent, (Creator, InquiryResponse.Pending), (Friend, InquiryResponse.Pending));
+        var attachment = new InquiryAttachment { Id = Guid.NewGuid(), StudentId = Creator, StoragePath = "private" };
+        inquiry.Attachments.Add(attachment);
+        var caller = new Caller(admin ? Guid.NewGuid() : Friend, admin);
+        Assert.Empty((await CreateService().GetInquiryById(inquiry.Id, caller)).Attachments!);
+        await Assert.ThrowsAsync<ServiceException>(() => CreateService().CreateDownloadUrl(inquiry.Id, attachment.Id, caller));
+        _storage.Verify(s => s.CreateDownloadUrl(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateDraft_UsesExistingIdAndRejectsEditingSentRequest()
+    {
+        var inquiry = Stored(InquiryStatus.Draft);
+        await CreateService().UpdateDraft(inquiry.Id, new CreateInquiry { RequestKey = Guid.NewGuid(), SupervisorId = SupervisorId, Message = "Updated" }, new Caller(Creator));
+        _repository.Verify(r => r.UpdateDraft(inquiry, "Updated", It.Is<IReadOnlyList<Guid>>(ids => ids.SequenceEqual(new[] { Creator })), It.IsAny<CancellationToken>()), Times.Once);
+        _repository.Verify(r => r.CreateInquiry(It.IsAny<Inquiry>(), It.IsAny<CancellationToken>()), Times.Never);
+        inquiry.Status = InquiryStatus.Sent;
+        await Assert.ThrowsAsync<ServiceException>(() => CreateService().UpdateDraft(inquiry.Id, new CreateInquiry { RequestKey = Guid.NewGuid(), SupervisorId = SupervisorId }, new Caller(Creator)));
+    }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SupervisorCannotReadOrCloseDraft(bool close)
+    {
+        var inquiry = Stored(InquiryStatus.Draft);
+        var service = CreateService();
+        var error = await Assert.ThrowsAsync<ServiceException>(() => close
+            ? service.Close(inquiry.Id, new Caller(SupervisorId))
+            : service.GetInquiryById(inquiry.Id, new Caller(SupervisorId)));
+        Assert.Equal(ErrorType.NotFound, error.Type);
+        _repository.Verify(r => r.SaveInquiry(It.IsAny<Inquiry>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreationReplayPrecedesTargetAndCommitmentValidation()
+    {
+        var inquiry = Stored(InquiryStatus.Closed, (Creator, InquiryResponse.Accepted));
+        var key = Guid.NewGuid();
+        _repository.Setup(r => r.FindByRequestKey(Creator, key, It.IsAny<CancellationToken>())).ReturnsAsync(inquiry);
+        var result = await CreateService().CreateInquiry(new CreateInquiry { RequestKey = key, StudentId = Creator });
+        Assert.Equal(inquiry.Id, result.Id);
+        _repository.Verify(r => r.CreateInquiry(It.IsAny<Inquiry>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreationRequiresAClientRequestKey()
+    {
+        var error = await Assert.ThrowsAsync<ServiceException>(() => CreateService().CreateInquiry(new CreateInquiry()));
+        Assert.Equal(ErrorType.Validation, error.Type);
+        _repository.Verify(r => r.CreateInquiry(It.IsAny<Inquiry>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CommittedPartnerCannotBeAdded()
+    {
+        var inquiry = Stored(InquiryStatus.Draft);
+        _repository.Setup(r => r.FindStudentIdByEmail("friend@test.dev", It.IsAny<CancellationToken>())).ReturnsAsync(Friend);
+        _repository.Setup(r => r.IsCommitted(Friend, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var error = await Assert.ThrowsAsync<ServiceException>(() => CreateService().AddMember(inquiry.Id,
+            new AddInquiryMember { Email = "friend@test.dev" }, new Caller(Creator)));
+        Assert.Equal(ErrorType.Validation, error.Type);
+        _repository.Verify(r => r.AddMember(It.IsAny<InquiryMember>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
 }
