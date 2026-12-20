@@ -4,6 +4,10 @@
     <End>
         <SelectBox Label="Topic" Value="@topic" ValueChanged="SetTopicAsync" Options="TopicOptions" Disabled="@(topics is null)" />
         <SearchBox Query="@query" QueryChanged="SearchAsync" Placeholder="Search projects" />
+        <MudButton Variant="Variant.Outlined" DropShadow="false" Ripple="false" Class="btn btn-secondary btn-sm"
+                   Disabled="@(TableUnavailable || Data is not null)" OnClick="() => SetAllArchivedAsync(true)">Archive all</MudButton>
+        <MudButton Variant="Variant.Outlined" DropShadow="false" Ripple="false" Class="btn btn-secondary btn-sm"
+                   Disabled="@(TableUnavailable || Data is not null)" OnClick="() => SetAllArchivedAsync(false)">Unarchive all</MudButton>
         <MudButton Href="@($"{BasePath}/projects/new")" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Ripple="false" Class="btn btn-sm"><Icon Name="plus" />New project</MudButton>
     </End>
 </Toolbar>
@@ -34,7 +38,7 @@ else if (loading && displayedRequest is null)
 
 <div hidden="@(displayedRequest is null)" aria-busy="@(loading ? "true" : "false")">
     <Panel Flush Class="mt-4">
-        <DataTable Items="rows" ExportDisabled="TableUnavailable" FilteredTotal="total" AllTotal="allTotal" LoadExportRows="ExportRowsAsync" SortChanged="SetSortAsync" ExportName="projects" SortedBy="Project" Empty="No projects match.">
+        <DataTable Items="rows" ExportDisabled="TableUnavailable" FilteredTotal="total" AllTotal="allTotal" LoadExportRows="ExportRowsAsync" EmailColumns="EmailColumns" SortChanged="SetSortAsync" ExportName="projects" SortedBy="Project" Empty="No projects match.">
             <DataColumn Title="Project" SortBy="p => p.Project.Title" Class="min-w-72 max-w-104 whitespace-normal">
                 <a class="font-semibold hover:text-focus hover:underline" href="@($"{BasePath}/projects/{context.Project.Id}")">@context.Project.Title</a>
                 @if (context.Project.Topics is { Count: > 0 } tags)

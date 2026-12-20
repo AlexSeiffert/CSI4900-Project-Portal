@@ -7,7 +7,7 @@ namespace uoProjects.Admin;
 public partial class AdminShell
 {
 public static readonly (string Key, string Label)[] Tabs =
-        [("insights", "Insights"), ("students", "Students"), ("supervisors", "Supervisors"), ("projects", "Projects")];
+        [("insights", "Insights"), ("students", "Students"), ("supervisors", "Supervisors"), ("projects", "Projects"), ("settings", "Settings")];
 
     public static string Normalize(string? tab) =>
         Tabs.FirstOrDefault(t => t.Key == tab?.ToLowerInvariant()).Key ?? Tabs[0].Key;
@@ -36,6 +36,7 @@ public static readonly (string Key, string Label)[] Tabs =
         "students" => "graduation-cap",
         "supervisors" => "user-round",
         "projects" => "folder-open",
+        "settings" => "sliders-horizontal",
         _ => "layout-dashboard",
     };
 

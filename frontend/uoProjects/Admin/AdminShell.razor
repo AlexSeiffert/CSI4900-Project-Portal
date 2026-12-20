@@ -40,6 +40,10 @@
     {
         <ProjectsTab Data="@(Actions.CanSave ? null : Data)" BasePath="@BasePath" OnChanged="OnProjectsChanged" />
     }
+    else if (Current == "settings" && ItemId is null)
+    {
+        <SettingsTab Preview="@(!Actions.CanSave)" />
+    }
     else if (Error is not null)
     {
         <ErrorState Message="@Error" OnRetry="OnRetry" />

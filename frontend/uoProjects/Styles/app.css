@@ -389,6 +389,27 @@
   .app-cell-select .mud-input-adornment-end .mud-icon-root {
     @apply size-4;
   }
+  .mud-dialog {
+    @apply rounded-2xl border border-border bg-surface p-2 text-text shadow-lg;
+  }
+  .mud-dialog .mud-dialog-title {
+    @apply text-xl font-bold tracking-tight;
+  }
+  .mud-dialog .mud-dialog-content {
+    @apply text-text-secondary;
+  }
+  .mud-dialog .mud-dialog-actions {
+    @apply gap-2 px-6 pb-4 pt-2;
+  }
+  .mud-dialog .mud-dialog-actions .mud-button-root {
+    @apply m-0 h-9 min-w-0 rounded-full px-4 text-sm font-semibold normal-case tracking-normal shadow-none transition-colors duration-300;
+  }
+  .mud-dialog .mud-dialog-actions .mud-button-root:not(:last-child) {
+    @apply border border-border bg-transparent text-text hover:bg-surface-hover;
+  }
+  .mud-dialog .mud-dialog-actions .mud-button-root:last-child {
+    @apply border border-transparent bg-primary px-5 text-white hover:bg-primary-hover;
+  }
   .mud-popover {
     --mud-palette-primary: var(--color-focus);
     --mud-palette-primary-rgb: 228, 182, 191;

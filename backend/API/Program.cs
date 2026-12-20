@@ -136,12 +136,14 @@ builder.Services.AddScoped<ISupervisorRepository, SupervisorRepository>();
 builder.Services.AddScoped<ITopicRepository, TopicRepository>();
 builder.Services.AddScoped<IInquiryRepository, InquiryRepository>();
 builder.Services.AddScoped<ISavedProjectRepository, SavedProjectRepository>();
+builder.Services.AddScoped<ISettingsRepository, SettingsRepository>();
 builder.Services.AddScoped<IProjectService, ProjectService>();
 builder.Services.AddScoped<IStudentService, StudentService>();
 builder.Services.AddScoped<ISupervisorService, SupervisorService>();
 builder.Services.AddScoped<ITopicService, TopicService>();
 builder.Services.AddScoped<IInquiryService, InquiryService>();
 builder.Services.AddScoped<ISavedProjectService, SavedProjectService>();
+builder.Services.AddScoped<ISettingsService, SettingsService>();
 builder.Services.AddHttpClient<IAttachmentStorage, SupabaseAttachmentStorage>();
 
 var app = builder.Build();

@@ -23,6 +23,13 @@
                 {
                     <SelectBox Label="Rows" @bind-Value="scope" Options="RowOptions(source, all)" />
                 }
+                @if (source.HasEmails)
+                {
+                    <label class="flex items-center gap-2 text-sm">
+                        <input type="checkbox" class="size-4 accent-primary" @bind="includeEmails" />
+                        Include email addresses
+                    </label>
+                }
                 @if (error is not null)
                 {
                     <p role="alert" class="text-sm text-feedback-error">@error</p>

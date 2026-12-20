@@ -26,7 +26,7 @@ public partial class AdminHome
     private bool loading;
     private AdminActions actions = default!;
 
-    private bool IsProjectsList => current == "projects" && ItemId is null;
+    private bool IsProjectsList => ItemId is null && current is "projects" or "settings";
 
     protected override void OnInitialized() => actions = new AdminActions(ReloadAsync);
 

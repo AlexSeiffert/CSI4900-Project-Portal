@@ -18,6 +18,7 @@ public partial class ExportMenu : IDisposable
     private bool busy;
     private string format = "csv";
     private string scope = "filter";
+    private bool includeEmails;
     private int sourceIndex;
     private string? error;
 
@@ -48,7 +49,7 @@ public partial class ExportMenu : IDisposable
         error = null;
         try
         {
-            await source.ExportAsync(format, scope);
+            await source.ExportAsync(format, scope, includeEmails && source.HasEmails);
             open = false;
         }
         catch (Exception e) when (e is JSException or InvalidOperationException)

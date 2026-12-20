@@ -18,6 +18,7 @@
 | `11_attachments.sql` | each member's attachment rows and files (`resume` / `transcript`), the storage bucket, who can touch them, and that a member who leaves takes their files with them |
 | `12_saved_projects.sql` | a student's saved projects |
 | `13_structure_domain.sql` | tables, keys, triggers, policies and grants for migrations 0005-0011 |
+| `14_app_settings.sql` | the admin-editable group size: who can read and change it, and that the member limit follows it |
 
 ## Run them locally
 

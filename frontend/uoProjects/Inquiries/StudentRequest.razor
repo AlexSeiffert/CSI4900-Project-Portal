@@ -1,5 +1,6 @@
 @namespace uoProjects.Inquiries
 @inject InquiriesService Inquiries
+@inject SettingsService Settings
 @inject NotificationService Notifications
 @inject NavigationManager Nav
 @inject IDialogService Dialogs
@@ -31,7 +32,7 @@ else
                 <p class="whitespace-pre-wrap text-text-secondary">@(inquiry.Message ?? "No message.")</p>
             </Panel>
 
-            <Panel Title="Students" Description="@($"Up to {Inquiry.MaxMembers}, you included.")">
+            <Panel Title="Students" Description="@($"Up to {maxMembers}, you included.")">
                 @if (CanEditMembers)
                 {
                     <MemberList Members="Members" CreatorId="inquiry.StudentId" OnRemove="RemoveAsync" />
@@ -40,7 +41,7 @@ else
                 {
                     <MemberList Members="Members" CreatorId="inquiry.StudentId" ShowResponses="@(inquiry.Status is InquiryStatus.Offered or InquiryStatus.Matched)" />
                 }
-                @if (CanEditMembers && Members.Count < Inquiry.MaxMembers)
+                @if (CanEditMembers && Members.Count < maxMembers)
                 {
                     <form class="mt-4 flex flex-wrap items-end gap-3" @onsubmit="AddAsync" @onsubmit:preventDefault>
                         <FormField Label="Friend's email" Class="min-w-60 flex-1">
@@ -110,6 +111,7 @@ else
     private bool loaded;
     private bool busy;
     private bool asking;
+    private int maxMembers = AppSettings.DefaultGroupSize;
     private string friendEmail = "";
 
     private IReadOnlyList<InquiryMember> Members => inquiry?.Members ?? [];
@@ -121,7 +123,9 @@ else
 
     private async Task LoadAsync()
     {
+        var settings = Settings.GetAsync();
         inquiry = await Inquiries.GetAsync(InquiryId);
+        maxMembers = (await settings)?.MaxGroupSize ?? maxMembers;
         loaded = true;
     }
 

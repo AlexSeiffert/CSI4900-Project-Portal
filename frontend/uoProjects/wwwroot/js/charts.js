@@ -70,6 +70,7 @@ export function sankey(el, { nodes, links, labelRoom = 150, leftLabels = false }
   const shared = base();
   const valueOf = Object.fromEntries(nodes.map((n) => [n.name, n.value]));
   const colorOf = Object.fromEntries(nodes.map((n) => [n.name, color(n.color)]));
+  const lastDepth = Math.max(...nodes.map((n) => n.depth));
 
   mount(el).setOption(
     {
@@ -111,7 +112,9 @@ export function sankey(el, { nodes, links, labelRoom = 150, leftLabels = false }
           lineStyle: { curveness: 0.5 },
           data: nodes.map((n) => ({
             name: n.name, value: n.value, depth: n.depth, itemStyle: { color: colorOf[n.name], borderWidth: 0 },
-            label: leftLabels && n.depth === 0 ? { position: 'left' } : undefined,
+            label: leftLabels && n.depth === 0 ? { position: 'left' }
+              : n.depth === lastDepth ? { formatter: `{name|${n.name}}\n{value|${n.value}}` }
+              : undefined,
           })),
           links: links.map((l) => ({
             source: l.source,

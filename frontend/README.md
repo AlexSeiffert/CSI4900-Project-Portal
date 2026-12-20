@@ -28,7 +28,9 @@ The pages in `Inquiries/` cover group requests (see "Inquiries" in the [backend 
 - Each member uploads their own PDFs straight to Supabase Storage through a signed URL from the API, so uploads and view links need a real Supabase sign-in.
 - On an offer, each member accepts or declines. Accepting while holding other offers asks first, then drops the student from those.
 
-The admin Projects list loads 25 projects at a time. Search, filters, and sorting apply across all projects. Exports fetch the full selected result set in pages when requested.
+The admin Settings tab sets the most students allowed in one inquiry group (1 to 10, default 3). It also has Archive all and Unarchive all buttons for projects. Lowering it never removes anyone from an existing group. The admin Projects tab has the same Archive all and Unarchive all buttons; each asks for confirmation first. Unarchived projects become available.
+
+The admin Projects list loads 25 projects at a time. Search, filters, and sorting apply across all projects. Exports fetch the full selected result set in pages when requested. The export menu shows an "Include email addresses" checkbox on tables that have emails to add (supervisor emails). It is off by default.
 
 ## Local development
 

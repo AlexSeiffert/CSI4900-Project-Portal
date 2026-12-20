@@ -1,5 +1,5 @@
 @namespace uoProjects.Admin
-<DataTable Items="Inquiries" PageSize="10" ExportName="@ExportName" SortedBy="Sent" Empty="@Empty">
+<DataTable Items="Inquiries" PageSize="10" EmailColumns="EmailColumns" ExportName="@ExportName" SortedBy="Sent" Empty="@Empty">
     @if (ShowStudent)
     {
         <DataColumn Title="Student" SortBy="i => Data.NameOf(i.StudentId)">
@@ -40,6 +40,9 @@
     [Parameter] public bool ShowStudent { get; set; } = true;
     [Parameter] public bool ShowSupervisor { get; set; } = true;
     [Parameter] public bool ShowProject { get; set; } = true;
+    private IReadOnlyList<EmailColumn<Inquiry>>? EmailColumns => ShowSupervisor
+        ? [new("Supervisor email", i => Data.Supervisor(i.SupervisorId)?.ContactEmail)]
+        : null;
     private string ProjectName(Inquiry i) => Data.Project(i.ProjectId)?.Title ?? "General inquiry";
 
     [Parameter] public string ExportName { get; set; } = "inquiries";

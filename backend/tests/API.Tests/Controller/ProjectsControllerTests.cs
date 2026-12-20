@@ -189,4 +189,17 @@ public class ProjectsControllerTests
         Assert.IsType<NoContentResult>(result);
         _service.Verify(service => service.DeleteProject(projectId, CancellationToken.None), Times.Once);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ArchiveAndUnarchiveAll_ReturnHowManyProjectsChanged(bool archive)
+    {
+        _service.Setup(service => service.SetArchivedForAll(archive, CancellationToken.None)).ReturnsAsync(7);
+        var controller = CreateController().SignedInAs(Guid.NewGuid(), "admin");
+
+        var result = archive ? await controller.ArchiveAll(CancellationToken.None) : await controller.UnarchiveAll(CancellationToken.None);
+
+        Assert.Equal(7, result.Value!.Count);
+    }
 }

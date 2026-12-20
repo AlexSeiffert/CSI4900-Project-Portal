@@ -34,5 +34,6 @@ builder.Services.AddScoped<SupervisorsService>();
 builder.Services.AddScoped<InquiriesService>();
 builder.Services.AddScoped<TopicsService>();
 builder.Services.AddScoped<SavedProjectsService>();
+builder.Services.AddScoped<SettingsService>();
 
 await builder.Build().RunAsync();

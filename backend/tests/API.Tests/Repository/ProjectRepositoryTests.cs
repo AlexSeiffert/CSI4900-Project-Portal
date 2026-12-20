@@ -364,4 +364,18 @@ public class ProjectRepositoryTests
         Assert.Equal(ErrorType.Unexpected, exception.Type);
         context.DbMock.Verify(db => db.SaveChangesAsync(CancellationToken.None), Times.Once);
     }
+
+    [Fact]
+    public async Task SetArchivedForAll_ArchivesEveryOpenProjectAndRestoresThemAsAvailable()
+    {
+        await using var context = await RepositoryTestContext.CreateAsync();
+        var repository = new ProjectRepository(context.Db);
+
+        Assert.Equal(1, await repository.SetArchivedForAll(true));
+        Assert.All(await repository.GetProjects(), project => Assert.Equal(ProjectStatus.Archived, project.Status));
+        Assert.Equal(0, await repository.SetArchivedForAll(true));
+
+        Assert.Equal(2, await repository.SetArchivedForAll(false));
+        Assert.All(await repository.GetProjects(), project => Assert.Equal(ProjectStatus.Available, project.Status));
+    }
 }

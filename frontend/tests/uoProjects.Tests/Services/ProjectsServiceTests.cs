@@ -76,4 +76,14 @@ public class ProjectsServiceTests : ServiceTestBase
         Assert.Null(projects);
         VerifyErrorNotification("timed out");
     }
+
+    [Fact]
+    public async Task ArchiveAllAsync_ReturnsHowManyProjectsChanged()
+    {
+        RespondWith(new { count = 4 });
+
+        var result = await service.ArchiveAllAsync();
+
+        Assert.Equal(4, result?.Count);
+    }
 }

@@ -12,7 +12,7 @@
 }
 
 <Panel Flush Class="mt-4">
-    <DataTable Items="shown" PageSize="25" PageResetKey="@((query, filter))" AllItems="Data.Supervisors" ExportName="supervisors" SortedBy="Name" Empty="No supervisors match.">
+    <DataTable Items="shown" PageSize="25" PageResetKey="@((query, filter))" AllItems="Data.Supervisors" EmailColumns="EmailColumns" ExportName="supervisors" SortedBy="Name" Empty="No supervisors match.">
         <DataColumn Title="Name" SortBy="s => s.DisplayName">
             <a class="font-semibold hover:text-focus hover:underline" href="@($"{BasePath}/supervisors/{context.UserId}")">@context.DisplayName</a>
             <span class="block text-xs text-text-secondary">@context.ContactEmail</span>
