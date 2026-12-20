@@ -142,6 +142,7 @@ builder.Services.AddScoped<IStudentService, StudentService>();
 builder.Services.AddScoped<ISupervisorService, SupervisorService>();
 builder.Services.AddScoped<ITopicService, TopicService>();
 builder.Services.AddScoped<IInquiryService, InquiryService>();
+builder.Services.AddScoped<StudentFileService>();
 builder.Services.AddScoped<ISavedProjectService, SavedProjectService>();
 builder.Services.AddScoped<ISettingsService, SettingsService>();
 builder.Services.AddHttpClient<IAttachmentStorage, SupabaseAttachmentStorage>();
@@ -169,6 +170,13 @@ app.UseStatusCodePages();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.Use(async (context, next) =>
+{
+    if (context.User.Identity?.IsAuthenticated == true)
+        context.RequestServices.GetRequiredService<ApplicationDbContext>().HideDrafts =
+            context.User.FindFirst(ClaimsPrincipalExtensions.UserRoleClaim)?.Value == "supervisor";
+    await next();
+});
 app.MapControllers();
 app.Run();
 

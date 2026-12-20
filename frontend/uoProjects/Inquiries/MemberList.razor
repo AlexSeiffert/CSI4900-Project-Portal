@@ -17,7 +17,7 @@
             <span class="flex items-center gap-3 text-sm text-text-secondary">
                 @if (ShowResponses)
                 {
-                    @member.Response
+                    @(member.Response == InquiryResponse.Ineligible ? "Accepted another project" : member.Response.ToString())
                 }
                 @if (OnRemove.HasDelegate && member.StudentId != CreatorId)
                 {

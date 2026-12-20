@@ -23,6 +23,18 @@ public class SupervisorRepository(ApplicationDbContext db) : ISupervisorReposito
         }
     }
 
+    public async Task<Supervisor?> GetSupervisorForInquiry(Guid userId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await _db.Supervisors.AsNoTracking().SingleOrDefaultAsync(s => s.UserId == userId, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not RepositoryException)
+        {
+            throw new RepositoryException(nameof(GetSupervisorForInquiry), exception);
+        }
+    }
+
     public async Task<Supervisor?> GetSupervisorById(Guid userId, CancellationToken cancellationToken = default)
     {
         try

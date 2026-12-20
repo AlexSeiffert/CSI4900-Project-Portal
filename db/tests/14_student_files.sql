@@ -1,0 +1,77 @@
+begin;
+select no_plan();
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-0000000000a1', 's1@t.dev', '{"role":"student"}'),
+  ('00000000-0000-0000-0000-0000000000a2', 's2@t.dev', '{"role":"student"}'),
+  ('00000000-0000-0000-0000-0000000000a3', 's3@t.dev', '{"role":"student"}'),
+  ('00000000-0000-0000-0000-0000000000b1', 'p1@t.dev', '{"role":"supervisor"}'),
+  ('00000000-0000-0000-0000-0000000000b2', 'p2@t.dev', '{"role":"supervisor"}'),
+  ('00000000-0000-0000-0000-0000000000c1', 'admin@t.dev', '{"role":"admin"}');
+insert into public.inquiries (id, student_id, supervisor_id) values ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000b1');
+insert into public.inquiry_members (inquiry_id, student_id) values ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000a1'), ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000a2');
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
+insert into public.student_files (student_id,kind,storage_path,mime_type,size_bytes) values ('00000000-0000-0000-0000-0000000000a1','resume','00000000-0000-0000-0000-0000000000a1/profile/resume-original.pdf','application/pdf',100);
+insert into storage.objects(bucket_id,name) values ('inquiry-attachments','00000000-0000-0000-0000-0000000000a1/profile/resume-original.pdf');
+select is((select count(*)::int from public.student_files ), 1, 'student can manage a PDF before making a sent request');
+select throws_ok($$ insert into public.student_files(student_id,kind,storage_path,mime_type,size_bytes) values ('00000000-0000-0000-0000-0000000000a2','resume','00000000-0000-0000-0000-0000000000a2/profile/resume-other.pdf','application/pdf',100) $$, '42501', null, 'student cannot register another student file');
+select throws_ok($$ insert into public.student_files(student_id,kind,storage_path,mime_type,size_bytes) values ('00000000-0000-0000-0000-0000000000a1','transcript','00000000-0000-0000-0000-0000000000a1/profile/transcript-big.pdf','application/pdf',2097153) $$, '23514', null, 'oversized PDF rejected');
+select throws_ok($$ insert into public.student_files(student_id,kind,storage_path,mime_type,size_bytes) values ('00000000-0000-0000-0000-0000000000a1','transcript','00000000-0000-0000-0000-0000000000a1/profile/transcript-empty.pdf','application/pdf',0) $$, '23514', null, 'empty PDF rejected');
+select throws_ok($$ insert into public.student_files(student_id,kind,storage_path,mime_type,size_bytes) values ('00000000-0000-0000-0000-0000000000a1','transcript','00000000-0000-0000-0000-0000000000a1/profile/transcript-text.pdf','text/plain',100) $$, '23514', null, 'non PDF rejected');
+select throws_ok($$ insert into public.student_files(student_id,kind,storage_path,mime_type,size_bytes) values ('00000000-0000-0000-0000-0000000000a1','resume','00000000-0000-0000-0000-0000000000a1/profile/resume-duplicate.pdf','application/pdf',100) $$, '23505', null, 'one current file per kind');
+select throws_ok($$ insert into public.student_files(student_id,kind,storage_path,mime_type,size_bytes) values ('00000000-0000-0000-0000-0000000000a1','transcript','00000000-0000-0000-0000-0000000000a2/profile/transcript-other.pdf','application/pdf',100) $$, '23514', null, 'cross owner path rejected');
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a2","role":"authenticated"}';
+select is((select count(*)::int from public.student_files ), 0, 'partner cannot read profile file metadata');
+select is((select count(*)::int from storage.objects where bucket_id = 'inquiry-attachments'), 0, 'partner cannot read profile PDF');
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select is((select count(*)::int from public.student_files ), 0, 'draft supervisor cannot read profile file metadata');
+select is((select count(*)::int from storage.objects where bucket_id = 'inquiry-attachments'), 0, 'draft supervisor cannot read profile PDF');
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}';
+select is((select count(*)::int from public.student_files ), 0, 'unrelated supervisor cannot read profile file metadata');
+select is((select count(*)::int from storage.objects where bucket_id = 'inquiry-attachments'), 0, 'unrelated supervisor cannot read profile PDF');
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated"}';
+select is((select count(*)::int from public.student_files ), 0, 'administrator cannot read profile file metadata');
+select is((select count(*)::int from storage.objects where bucket_id = 'inquiry-attachments'), 0, 'administrator cannot read profile PDF');
+reset role;
+update public.inquiries set status = 'sent' where id = '00000000-0000-0000-0000-0000000000e1';
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select is((select count(*)::int from public.student_files ), 1, 'receiving supervisor sees current profile file');
+select is((select count(*)::int from storage.objects where bucket_id = 'inquiry-attachments'), 1, 'receiving supervisor sees current storage object');
+delete from public.student_files where student_id = '00000000-0000-0000-0000-0000000000a1';
+select is((select count(*)::int from public.student_files ), 1, 'supervisor cannot delete profile file');
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
+insert into storage.objects(bucket_id,name) values ('inquiry-attachments','00000000-0000-0000-0000-0000000000a1/profile/resume-replacement.pdf');
+update public.student_files set storage_path = '00000000-0000-0000-0000-0000000000a1/profile/resume-replacement.pdf' where student_id = '00000000-0000-0000-0000-0000000000a1';
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select is((select name from storage.objects where bucket_id = 'inquiry-attachments'), '00000000-0000-0000-0000-0000000000a1/profile/resume-replacement.pdf', 'replacement exposes only the latest PDF');
+reset role;
+delete from public.inquiry_members where inquiry_id = '00000000-0000-0000-0000-0000000000e1' and student_id = '00000000-0000-0000-0000-0000000000a1';
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select is((select count(*)::int from public.student_files ), 0, 'leaving revokes supervisor metadata access');
+select is((select count(*)::int from storage.objects where bucket_id = 'inquiry-attachments'), 0, 'leaving revokes storage access');
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
+select is((select count(*)::int from public.student_files ), 1, 'leaving keeps the owner profile file');
+delete from public.student_files where student_id = '00000000-0000-0000-0000-0000000000a1';
+select is((select count(*)::int from storage.objects where bucket_id = 'inquiry-attachments'), 0, 'removing a profile file revokes storage reads');
+reset role;
+select * from finish();
+rollback;

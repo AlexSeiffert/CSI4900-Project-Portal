@@ -1,0 +1,56 @@
+@namespace uoProjects.Pages
+@inject AuthSession Auth
+@page "/supervisors/{Id:guid}"
+@inject SupervisorsService Supervisors
+@inject ProjectsService Projects
+
+<PageTitle>Supervisor · uoProjects</PageTitle>
+<SiteShell Current="supervisors">
+    @if (!loaded) { <LoadingState Layout="LoadingState.SkeletonLayout.Detail" Message="Loading supervisor…" /> }
+    else if (supervisor is null) { <ErrorState Message="Supervisor not found or unavailable." OnRetry="LoadAsync" /> }
+    else
+    {
+        <RecordHeader Title="@supervisor.DisplayName" BackHref="supervisors" BackLabel="All supervisors">
+            <StatusPill Status="@(supervisor.AcceptingInquiries ? ("Accepting inquiries", "var(--color-success)") : ("Paused", "var(--color-muted)"))" />
+            <span>@supervisor.ContactEmail</span>
+        </RecordHeader>
+        <div class="mt-8 grid items-start gap-4 lg:grid-cols-[2fr_3fr]">
+            <Panel Title="Profile">
+                <p class="whitespace-pre-wrap">@supervisor.AboutMe</p>
+                <div class="mt-4">@foreach (var topic in supervisor.TopicInterests ?? []) { <TopicChip Name="@topic.Name" /> }</div>
+                @if (ProjectPage.SafeUrl(supervisor.ExternalUrl) is { } url) { <a class="text-focus hover:underline" href="@url" target="_blank" rel="noopener noreferrer">Website</a> }
+                @if (student && supervisor.AcceptingInquiries)
+                {
+                    <MudButton Href="@($"student-home/requests/new?supervisorId={supervisor.UserId}")" Class="btn mt-4">Request supervision</MudButton>
+                }
+            </Panel>
+            <Panel Title="Projects" Flush>
+                @if (projects is null) { <ErrorState Message="Could not load projects." OnRetry="LoadProjectsAsync" /> }
+                else
+                {
+                    <DataTable Items="projects.Where(p => p.SupervisorId == Id)" PageSize="10" Empty="No projects listed.">
+                        <DataColumn Title="Project" SortBy="p => p.Title"><a class="text-focus hover:underline" href="@($"projects/{context.Id}")">@context.Title</a></DataColumn>
+                        <DataColumn Title="Status" SortBy="p => p.Status"><StatusPill Status="@Display.Project(context.Status)" /></DataColumn>
+                    </DataTable>
+                }
+            </Panel>
+        </div>
+    }
+</SiteShell>
+@code {
+    private bool student;
+    [Parameter] public Guid Id { get; set; }
+    private Supervisor? supervisor;
+    private List<Project>? projects;
+    private bool loaded;
+    protected override Task OnParametersSetAsync() => LoadAsync();
+    private async Task LoadAsync()
+    {
+        student = (await Auth.GetUserAsync())?.Role == "student";
+        loaded = false;
+        supervisor = await Supervisors.GetAsync(Id);
+        await LoadProjectsAsync();
+        loaded = true;
+    }
+    private async Task LoadProjectsAsync() { projects = await Projects.GetProjectsAsync(); }
+}

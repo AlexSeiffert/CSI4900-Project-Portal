@@ -14,6 +14,12 @@ public class Inquiry
 
     public InquiryStatus Status { get; set; } = InquiryStatus.Draft;
 
+    public Guid? RequestKey { get; set; }
+
+    public DateTime? SentAt { get; set; }
+
+    public Guid? SentByStudentId { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public DateTime UpdatedAt { get; set; }

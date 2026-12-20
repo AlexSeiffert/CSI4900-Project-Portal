@@ -167,6 +167,19 @@ public class ProjectRepository(ApplicationDbContext db) : IProjectRepository
         }
     }
 
+    public async Task<Project?> GetProjectForInquiry(Guid projectId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await _db.Projects.AsNoTracking().Include(p => p.Supervisor)
+                .SingleOrDefaultAsync(p => p.Id == projectId, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not RepositoryException)
+        {
+            throw new RepositoryException(nameof(GetProjectForInquiry), exception);
+        }
+    }
+
     public async Task<Project?> GetProjectById(Guid projectId, CancellationToken cancellationToken = default)
     {
         try

@@ -1,9 +1,21 @@
 @namespace uoProjects.Pages
+@inject AuthSession Auth
 @page "/user"
 
 <PageTitle>My Profile · uoProjects</PageTitle>
 
 <SiteShell Current="user">
     <PageHeader Eyebrow="Your account" Title="My Profile"
-                Description="Your profile, research interests, and account details." />
+                Description="@(student ? "Upload and manage your résumé and transcript for project inquiries." : "Your account.")" />
+    @if (student)
+    {
+        <Panel Title="Application documents" Description="Upload one résumé and one transcript. Your saved documents are reused in your project requests." Class="mt-8 max-w-3xl">
+            <ProfileFiles Editable="true" />
+        </Panel>
+    }
 </SiteShell>
+
+@code {
+    private bool student;
+    protected override async Task OnInitializedAsync() => student = (await Auth.GetUserAsync())?.Role == "student";
+}

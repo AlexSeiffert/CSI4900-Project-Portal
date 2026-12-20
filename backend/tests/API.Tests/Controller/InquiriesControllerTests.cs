@@ -115,7 +115,7 @@ public class InquiriesControllerTests
         _service.Setup(service => service.CreateInquiry(It.Is<CreateInquiry>(r => r.StudentId == studentId), CancellationToken.None))
             .ReturnsAsync(inquiry);
 
-        var controller = CreateController().SignedInAs(studentId);
+        var controller = CreateController().SignedInAs(studentId, "student");
 
         var result = await controller.CreateInquiry(request, CancellationToken.None);
 
@@ -179,18 +179,13 @@ public class InquiriesControllerTests
         _service.Verify(service => service.RemoveMember(inquiryId, studentId, new Caller(studentId, false), CancellationToken.None), Times.Once);
     }
 
-    [Fact]
-    public async Task RegisterAttachment_ReturnsCreated()
+    [Theory]
+    [InlineData("admin")]
+    [InlineData("supervisor")]
+    public async Task CreateInquiry_RejectsNonStudents(string role)
     {
-        var studentId = Guid.NewGuid();
-        var inquiryId = Guid.NewGuid();
-        var request = new RegisterAttachment { StoragePath = "p", Kind = API.Models.AttachmentKind.Resume, SizeBytes = 10 };
-        var attachment = new InquiryAttachment { Id = Guid.NewGuid() };
-        _service.Setup(service => service.RegisterAttachment(inquiryId, request, new Caller(studentId, false), CancellationToken.None))
-            .ReturnsAsync(attachment);
-
-        var result = await CreateController().SignedInAs(studentId).RegisterAttachment(inquiryId, request, CancellationToken.None);
-
-        Assert.Same(attachment, Assert.IsType<CreatedAtActionResult>(result.Result).Value);
+        var result = await CreateController().SignedInAs(Guid.NewGuid(), role).CreateInquiry(new CreateInquiry(), CancellationToken.None);
+        Assert.IsType<ForbidResult>(result.Result);
+        _service.Verify(s => s.CreateInquiry(It.IsAny<CreateInquiry>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

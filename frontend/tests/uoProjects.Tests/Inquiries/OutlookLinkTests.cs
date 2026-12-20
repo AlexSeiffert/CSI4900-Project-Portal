@@ -57,4 +57,25 @@ public class OutlookLinkTests
         Assert.DoesNotContain("\n", url);
         Assert.StartsWith("Hi & thanks?\nSecond line", Query(url)["body"]);
     }
+
+    [Fact]
+    public void Build_UsesExplicitMailboxAndPopout()
+    {
+        var url = OutlookLink.Build(Request(), Sender, "https://app.test/");
+        Assert.Equal("/mail/0/deeplink/compose", new Uri(url).AbsolutePath);
+        Assert.Equal("1", Query(url)["popout"]);
+    }
+
+    [Fact]
+    public void Build_LongMessageUsesReviewLinkWithoutTruncatingStoredMessage()
+    {
+        var message = new string('é', 12000);
+        var inquiry = Request(message);
+        var url = OutlookLink.Build(inquiry, Sender, "https://app.test/");
+        Assert.True(OutlookLink.UsesShortBody(inquiry, Sender, "https://app.test/"));
+        Assert.True(url.Length <= OutlookLink.MaxComposeUrlLength);
+        Assert.Contains($"supervisor-home/inquiries/{inquiry.Id}", Query(url)["body"]);
+        Assert.StartsWith(message, OutlookLink.Body(inquiry, "https://app.test/"));
+        Assert.Equal(message, inquiry.Message);
+    }
 }

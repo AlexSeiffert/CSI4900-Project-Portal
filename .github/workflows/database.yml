@@ -31,7 +31,7 @@ jobs:
         run: |
           for f in db/migrations/*.sql; do
             echo "applying $f"
-            psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f "$f"
+            psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -1 -f "$f"
           done
 
       - name: Run pgTAP tests
@@ -39,3 +39,4 @@ jobs:
           mkdir -p supabase/tests
           cp db/tests/*.sql supabase/tests/
           supabase test db
+          node db/tests/inquiry-concurrency.mjs

@@ -1,6 +1,6 @@
--- Structure: the tables, keys, triggers, policies and grants migrations 0005-0011 should have created.
+-- Structure: domain tables, keys, triggers, policies and grants.
 begin;
-select plan(93);
+select plan(100);
 
 
 -- tables, columns and policies
@@ -26,14 +26,14 @@ select has_table('public', 'project_topic_tags', 'public.project_topic_tags exis
 select columns_are('public', 'project_topic_tags', array['project_id', 'topic_id'], 'public.project_topic_tags has exactly its expected columns');
 select policies_are('public', 'project_topic_tags', array['project_topic_tags_admin_full_access', 'project_topic_tags_delete_own', 'project_topic_tags_insert_own', 'project_topic_tags_select_all'], 'public.project_topic_tags has exactly its expected policies');
 select has_table('public', 'inquiries', 'public.inquiries exists');
-select columns_are('public', 'inquiries', array['id', 'student_id', 'supervisor_id', 'project_id', 'status', 'message', 'created_at', 'updated_at'], 'public.inquiries has exactly its expected columns');
+select columns_are('public', 'inquiries', array['id', 'student_id', 'supervisor_id', 'project_id', 'status', 'message', 'created_at', 'updated_at', 'request_key', 'sent_at', 'sent_by_student_id'], 'public.inquiries has exactly its expected columns');
 select policies_are('public', 'inquiries', array['inquiries_admin_full_access', 'inquiries_insert_own', 'inquiries_select_involved', 'inquiries_update_involved'], 'public.inquiries has exactly its expected policies');
 select has_table('public', 'inquiry_members', 'public.inquiry_members exists');
 select columns_are('public', 'inquiry_members', array['inquiry_id', 'student_id', 'response'], 'public.inquiry_members has exactly its expected columns');
 select policies_are('public', 'inquiry_members', array['inquiry_members_admin_full_access', 'inquiry_members_delete_own', 'inquiry_members_insert_by_creator', 'inquiry_members_select_involved', 'inquiry_members_update_own'], 'public.inquiry_members has exactly its expected policies');
 select has_table('public', 'inquiry_attachments', 'public.inquiry_attachments exists');
 select columns_are('public', 'inquiry_attachments', array['id', 'inquiry_id', 'student_id', 'kind', 'storage_path', 'mime_type', 'size_bytes', 'created_at'], 'public.inquiry_attachments has exactly its expected columns');
-select policies_are('public', 'inquiry_attachments', array['inquiry_attachments_admin_full_access', 'inquiry_attachments_delete_own', 'inquiry_attachments_insert_own', 'inquiry_attachments_select_involved'], 'public.inquiry_attachments has exactly its expected policies');
+select policies_are('public', 'inquiry_attachments', array['inquiry_attachments_delete_own', 'inquiry_attachments_read_private'], 'public.inquiry_attachments has exactly its expected policies');
 select has_table('public', 'student_saved_projects', 'public.student_saved_projects exists');
 select columns_are('public', 'student_saved_projects', array['student_id', 'project_id', 'saved_at'], 'public.student_saved_projects has exactly its expected columns');
 select policies_are('public', 'student_saved_projects', array['student_saved_projects_admin_full_access', 'student_saved_projects_delete_own', 'student_saved_projects_insert_own', 'student_saved_projects_select_own'], 'public.student_saved_projects has exactly its expected policies');
@@ -73,7 +73,7 @@ select fk_ok('public', 'student_saved_projects', 'project_id', 'public', 'projec
 -- types, indexes, functions and triggers
 select enum_has_labels('public', 'project_status', array['available', 'unavailable', 'archived'], 'project_status has exactly its three values');
 select enum_has_labels('public', 'inquiry_status', array['draft', 'sent', 'offered', 'matched', 'closed'], 'inquiry_status has exactly its five values');
-select enum_has_labels('public', 'inquiry_response', array['pending', 'accepted', 'declined'], 'inquiry_response has exactly its three values');
+select enum_has_labels('public', 'inquiry_response', array['pending', 'accepted', 'declined', 'ineligible'], 'inquiry_response includes ineligible members');
 select enum_has_labels('public', 'attachment_kind', array['resume', 'transcript'], 'attachment_kind has exactly its two values');
 select col_default_is('public', 'inquiries', 'status', 'draft'::public.inquiry_status, 'a new inquiry defaults to draft');
 select is_definer('public', 'find_student_by_email', 'find_student_by_email() is SECURITY DEFINER');
@@ -98,11 +98,19 @@ select trigger_is('public', 'inquiry_members', 'inquiry_members_limit', 'public'
 select trigger_is('public', 'inquiry_members', 'inquiry_members_limit_updates', 'public', 'limit_inquiry_member_updates', 'inquiry_members_limit_updates runs limit_inquiry_member_updates()');
 select trigger_is('public', 'inquiry_members', 'inquiry_members_remove_attachments', 'public', 'remove_member_attachments', 'inquiry_members_remove_attachments runs remove_member_attachments()');
 
+select has_table('public', 'student_files', 'student_files exists');
+select columns_are('public', 'student_files', array['id','student_id','kind','storage_path','mime_type','size_bytes','created_at'], 'student file metadata columns');
+select col_is_pk('public', 'student_files', 'id', 'student files have an id key');
+select fk_ok('public', 'student_files', 'student_id', 'public', 'student_profiles', 'user_id', 'student files belong to student profiles');
+select policies_are('public', 'student_files', array['student_files_read','student_files_insert','student_files_update','student_files_delete'], 'student file policies have no admin bypass');
+select ok((select relrowsecurity from pg_class where oid = 'public.student_files'::regclass), 'student file RLS is enabled');
+select is_definer('public', 'can_read_student_file', 'file access lookup avoids recursive RLS');
+
 -- storage
-select ok(exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'inquiry_attachments_files_upload'), 'storage policy inquiry_attachments_files_upload exists');
-select ok(exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'inquiry_attachments_files_read'), 'storage policy inquiry_attachments_files_read exists');
+select ok(exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'profile_files_upload'), 'storage policy profile_files_upload exists');
+select ok(exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'student_documents_read'), 'storage policy student_documents_read exists');
 select ok(exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'inquiry_attachments_files_delete'), 'storage policy inquiry_attachments_files_delete exists');
-select ok(exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'inquiry_attachments_files_admin_full_access'), 'storage policy inquiry_attachments_files_admin_full_access exists');
+select ok(not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'inquiry_attachments_files_admin_full_access'), 'administrators have no storage bypass');
 
 select * from finish();
 rollback;

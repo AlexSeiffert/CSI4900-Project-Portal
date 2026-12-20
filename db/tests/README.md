@@ -15,10 +15,14 @@
 | `08_projects.sql` | who can create, edit, change the status of and delete projects |
 | `09_topic_links.sql` | project tags, supervisor interests and student interests |
 | `10_inquiries.sql` | group requests: adding friends by email, the 3-member limit, who can see them, every status change (only a student's confirmation produces `matched`), and what survives a deletion |
-| `11_attachments.sql` | each member's attachment rows and files (`resume` / `transcript`), the storage bucket, who can touch them, and that a member who leaves takes their files with them |
+| `11_attachments.sql` | legacy attachment privacy, disabled request-level uploads, and revocation when a member leaves |
 | `12_saved_projects.sql` | a student's saved projects |
-| `13_structure_domain.sql` | tables, keys, triggers, policies and grants for migrations 0005-0011 |
+| `13_structure_domain.sql` | domain tables, keys, triggers, policies and grants |
 | `14_app_settings.sql` | the admin-editable group size: who can read and change it, and that the member limit follows it |
+| `14_student_files.sql` | profile PDF ownership, partner/admin exclusion, sent-only supervisor access, replacement, and revocation |
+| `15_inquiry_workflow.sql` | draft privacy, immutable confirmations, permanent acceptance, late group offers, and document access after closure |
+| `16_decline_response.sql` | decline outcomes after access revocation, pending-member deletion guards, final-member closure, and wrapper permissions |
+| `inquiry-concurrency.mjs` | concurrent confirmation, competing acceptance by one student, and overlapping groups |
 
 ## Run them locally
 
@@ -26,13 +30,14 @@ With Docker running, start a throwaway stack in any empty folder outside the rep
 
 ```sh
 supabase init && supabase start
-for f in <repo>/db/migrations/*.sql; do docker exec -i supabase_db_<folder> psql -U postgres -v ON_ERROR_STOP=1 -q < "$f"; done
+for f in <repo>/db/migrations/*.sql; do docker exec -i supabase_db_<folder> psql -U postgres -v ON_ERROR_STOP=1 -1 -q < "$f"; done
 mkdir -p supabase/tests && cp <repo>/db/tests/*.sql supabase/tests/ && supabase test db
+node <repo>/db/tests/inquiry-concurrency.mjs supabase_db_<folder>
 ```
 
 ## How they run
 
-On every PR that touches `db/**`, GitHub Actions (`.github/workflows/database.yml`) starts a throwaway Supabase database, applies `db/migrations/*.sql` in order, and runs `supabase test db`. A failing test fails the check. They never touch the live project.
+On every PR that touches `db/**`, GitHub Actions (`.github/workflows/database.yml`) starts a throwaway Supabase database, applies `db/migrations/*.sql` in order, and runs `supabase test db` plus the Node concurrency checks. The Node script accepts only a local Supabase container name and creates and cleans up its own fixtures. A failing test fails the check. They never touch the live project.
 
 ## Not covered here
 

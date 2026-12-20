@@ -384,7 +384,7 @@ public class InquiryRepositoryTests
     }
 
     [Fact]
-    public async Task Respond_AcceptingDropsTheStudentFromTheirOtherOffers()
+    public async Task Respond_AcceptingMakesOtherOffersIneligibleWithoutRemovingMembership()
     {
         await using var context = await RepositoryTestContext.CreateAsync();
         var chosen = await AddOffer(context, (context.Student.UserId, InquiryResponse.Pending));
@@ -398,7 +398,7 @@ public class InquiryRepositoryTests
         context.Db.ChangeTracker.Clear();
         Assert.Equal(InquiryStatus.Matched, (await context.Db.Inquiries.SingleAsync(x => x.Id == other.Id)).Status);
         Assert.Equal(InquiryStatus.Closed, (await context.Db.Inquiries.SingleAsync(x => x.Id == alone.Id)).Status);
-        Assert.False(await context.Db.InquiryMembers.AnyAsync(x => x.StudentId == context.Student.UserId && (x.InquiryId == other.Id || x.InquiryId == alone.Id)));
+        Assert.Equal(2, await context.Db.InquiryMembers.CountAsync(x => x.StudentId == context.Student.UserId && (x.InquiryId == other.Id || x.InquiryId == alone.Id) && x.Response == InquiryResponse.Ineligible));
         Assert.Equal(InquiryStatus.Draft, (await context.Db.Inquiries.SingleAsync(x => x.Id == context.Inquiry.Id)).Status);
         Assert.True(await context.Db.InquiryMembers.AnyAsync(x => x.StudentId == context.Student.UserId && x.InquiryId == context.Inquiry.Id));
     }
@@ -413,4 +413,93 @@ public class InquiryRepositoryTests
 
         Assert.Equal(ErrorType.Conflict, exception.Type);
     }
+    [Fact]
+    public async Task AcceptanceRemainsBindingAfterClosureAndALaterOffer()
+    {
+        await using var context = await RepositoryTestContext.CreateAsync();
+        var first = await AddOffer(context, (context.Student.UserId, InquiryResponse.Pending));
+        var later = await AddOffer(context, (context.Student.UserId, InquiryResponse.Pending), (context.OtherStudent.UserId, InquiryResponse.Pending));
+        later.Status = InquiryStatus.Sent;
+        await context.Db.SaveChangesAsync();
+        var repository = new InquiryRepository(context.Db);
+        await repository.Respond(first.Id, context.Student.UserId, true);
+        var accepted = await context.Db.Inquiries.SingleAsync(i => i.Id == first.Id);
+        accepted.Status = InquiryStatus.Closed;
+        await context.Db.SaveChangesAsync();
+
+        Assert.True(await repository.IsCommitted(context.Student.UserId));
+        var offered = await repository.Offer(later.Id);
+        Assert.Equal(InquiryResponse.Ineligible, offered.Members.Single(m => m.StudentId == context.Student.UserId).Response);
+        Assert.Equal(InquiryResponse.Pending, offered.Members.Single(m => m.StudentId == context.OtherStudent.UserId).Response);
+        await Assert.ThrowsAsync<RepositoryException>(() => repository.Respond(later.Id, context.Student.UserId, true));
+        Assert.Equal(InquiryStatus.Matched, (await repository.Respond(later.Id, context.OtherStudent.UserId, true)).Status);
+    }
+
+    [Fact]
+    public async Task OfferRejectsAGroupWithoutEligibleStudents()
+    {
+        await using var context = await RepositoryTestContext.CreateAsync();
+        var first = await AddOffer(context, (context.Student.UserId, InquiryResponse.Pending));
+        var later = await AddOffer(context, (context.Student.UserId, InquiryResponse.Pending));
+        later.Status = InquiryStatus.Sent;
+        await context.Db.SaveChangesAsync();
+        var repository = new InquiryRepository(context.Db);
+        await repository.Respond(first.Id, context.Student.UserId, true);
+
+        var exception = await Assert.ThrowsAsync<RepositoryException>(() => repository.Offer(later.Id));
+        Assert.Equal(ErrorType.Conflict, exception.Type);
+    }
+
+    [Fact]
+    public async Task SendingConfirmationIsStableAcrossRetriesAndLaterStates()
+    {
+        await using var context = await RepositoryTestContext.CreateAsync();
+        var repository = new InquiryRepository(context.Db);
+        var sent = await repository.MarkSent(context.Inquiry.Id, context.Student.UserId);
+        var at = sent.SentAt;
+        sent.Status = InquiryStatus.Closed;
+        await context.Db.SaveChangesAsync();
+        var retried = await repository.MarkSent(sent.Id, context.OtherStudent.UserId);
+
+        Assert.Equal(InquiryStatus.Closed, retried.Status);
+        Assert.NotNull(at);
+        Assert.Equal(at, retried.SentAt);
+        Assert.Equal(context.Student.UserId, retried.SentByStudentId);
+    }
+
+    [Fact]
+    public async Task CreationRetryReturnsOriginalContentAndMembers()
+    {
+        await using var context = await RepositoryTestContext.CreateAsync();
+        var repository = new InquiryRepository(context.Db);
+        var key = Guid.NewGuid();
+        Inquiry Request(string message) => new() { Id = Guid.NewGuid(), RequestKey = key,
+            StudentId = context.Student.UserId, SupervisorId = context.Supervisor.UserId, Message = message,
+            Members = [new InquiryMember { StudentId = context.Student.UserId }] };
+        var first = await repository.CreateInquiry(Request("Original"));
+        var retry = await repository.CreateInquiry(Request("Changed"));
+
+        Assert.Equal(first.Id, retry.Id);
+        Assert.Equal("Original", retry.Message);
+        Assert.Single(retry.Members);
+        Assert.Equal(1, await context.Db.Inquiries.CountAsync(i => i.RequestKey == key));
+    }
+
+    [Fact]
+    public async Task SupervisorDraftFilterAppliesToListsDetailsAndProjectRelations()
+    {
+        await using var context = await RepositoryTestContext.CreateAsync();
+        context.Db.HideDrafts = true;
+        var repository = new InquiryRepository(context.Db);
+        Assert.Empty(await repository.GetInquiries());
+        Assert.Empty(await repository.GetInquiriesBySupervisorId(context.Supervisor.UserId));
+        Assert.Empty(await repository.GetInquiriesByStudentId(context.Student.UserId));
+        Assert.Empty(await repository.GetInquiriesByProjectId(context.Project.Id));
+        Assert.Null(await repository.GetInquiryById(context.Inquiry.Id));
+        var project = await context.Db.Projects.Include(p => p.Inquiries).SingleAsync(p => p.Id == context.Project.Id);
+        Assert.Empty(project.Inquiries);
+        context.Db.HideDrafts = false;
+        Assert.NotNull(await repository.GetInquiryById(context.Inquiry.Id));
+    }
+
 }

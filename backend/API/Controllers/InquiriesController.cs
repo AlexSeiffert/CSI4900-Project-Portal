@@ -53,9 +53,25 @@ public class InquiriesController(IInquiryService service) : ControllerBase
     public async Task<ActionResult<Inquiry>> CreateInquiry(CreateInquiry request, CancellationToken cancellationToken)
     {
         // the inquiry's creator is taken from the login token, not from anything the client types in
+        if (User.FindFirst(ClaimsPrincipalExtensions.UserRoleClaim)?.Value != "student")
+        {
+            return Forbid();
+        }
+
         request.StudentId = User.GetRequiredUserId();
         var result = await _service.CreateInquiry(request, cancellationToken);
         return CreatedAtAction(nameof(GetInquiryById), new { inquiryId = result.Id }, result);
+    }
+
+    [HttpPut("{inquiryId:guid}")]
+    public async Task<ActionResult<Inquiry>> UpdateDraft(Guid inquiryId, CreateInquiry request, CancellationToken cancellationToken)
+    {
+        if (User.FindFirst(ClaimsPrincipalExtensions.UserRoleClaim)?.Value != "student")
+        {
+            return Forbid();
+        }
+
+        return await _service.UpdateDraft(inquiryId, request, Caller, cancellationToken);
     }
 
     [HttpPost("{inquiryId:guid}/members")]
@@ -102,20 +118,13 @@ public class InquiriesController(IInquiryService service) : ControllerBase
         return await _service.Respond(inquiryId, request.Accept!.Value, Caller, cancellationToken);
     }
 
-    [HttpPost("{inquiryId:guid}/attachments/upload-url")]
-    [ProducesResponseType<SignedUrl>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<SignedUrl>> CreateUploadUrl(Guid inquiryId, CreateUploadUrl request, CancellationToken cancellationToken)
-    {
-        return await _service.CreateUploadUrl(inquiryId, request, Caller, cancellationToken);
-    }
+    [HttpGet("{inquiryId:guid}/files")]
+    public async Task<ActionResult<List<StudentFile>>> Files(Guid inquiryId, [FromServices] StudentFileService files, CancellationToken ct) =>
+        Ok(await files.ListForInquiry(inquiryId, Caller, ct));
 
-    [HttpPost("{inquiryId:guid}/attachments")]
-    [ProducesResponseType<InquiryAttachment>(StatusCodes.Status201Created)]
-    public async Task<ActionResult<InquiryAttachment>> RegisterAttachment(Guid inquiryId, RegisterAttachment request, CancellationToken cancellationToken)
-    {
-        var result = await _service.RegisterAttachment(inquiryId, request, Caller, cancellationToken);
-        return CreatedAtAction(nameof(GetInquiryById), new { inquiryId }, result);
-    }
+    [HttpGet("{inquiryId:guid}/files/{fileId:guid}/url")]
+    public async Task<ActionResult<SignedUrl>> FileUrl(Guid inquiryId, Guid fileId, [FromServices] StudentFileService files, CancellationToken ct) =>
+        await files.InquiryUrl(inquiryId, fileId, Caller, ct);
 
     [HttpGet("{inquiryId:guid}/attachments/{attachmentId:guid}/url")]
     [ProducesResponseType<SignedUrl>(StatusCodes.Status200OK)]

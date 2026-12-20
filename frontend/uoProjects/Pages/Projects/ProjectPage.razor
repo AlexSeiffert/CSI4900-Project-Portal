@@ -1,0 +1,45 @@
+@namespace uoProjects.Pages
+@inject AuthSession Auth
+@page "/projects/{Id:guid}"
+@inject ProjectsService Projects
+@inject SupervisorsService Supervisors
+
+<PageTitle>Project · uoProjects</PageTitle>
+<SiteShell Current="projects">
+    @if (!loaded) { <LoadingState Layout="LoadingState.SkeletonLayout.Detail" Message="Loading project…" /> }
+    else if (project is null) { <ErrorState Message="Project not found or unavailable." OnRetry="LoadAsync" /> }
+    else
+    {
+        <RecordHeader Title="@project.Title" BackHref="projects" BackLabel="All projects">
+            <StatusPill Status="@Display.Project(project.Status)" />
+            <a class="text-focus hover:underline" href="@($"supervisors/{project.SupervisorId}")">@supervisor?.DisplayName</a>
+        </RecordHeader>
+        <div class="card mt-8 max-w-3xl space-y-5">
+            <div>@foreach (var topic in project.Topics ?? []) { <TopicChip Name="@topic.Name" /> }</div>
+            <p class="whitespace-pre-wrap">@project.Description</p>
+            @if (SafeUrl(project.ExternalUrl) is { } url) { <a class="text-focus hover:underline" href="@url" target="_blank" rel="noopener noreferrer">Project website</a> }
+            @if (student && project.Status == ProjectStatus.Available && supervisor?.AcceptingInquiries == true)
+            {
+                <MudButton Href="@($"student-home/requests/new?projectId={project.Id}")" Class="btn">Request this project</MudButton>
+            }
+        </div>
+    }
+</SiteShell>
+@code {
+    private bool student;
+    [Parameter] public Guid Id { get; set; }
+    private Project? project;
+    private Supervisor? supervisor;
+    private bool loaded;
+    protected override Task OnParametersSetAsync() => LoadAsync();
+    private async Task LoadAsync()
+    {
+        student = (await Auth.GetUserAsync())?.Role == "student";
+        loaded = false;
+        project = await Projects.GetProjectAsync(Id);
+        supervisor = project?.Supervisor;
+        if (supervisor is null && project is not null) supervisor = await Supervisors.GetAsync(project.SupervisorId);
+        loaded = true;
+    }
+    internal static string? SafeUrl(string? value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" ? uri.AbsoluteUri : null;
+}

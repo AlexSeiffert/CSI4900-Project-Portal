@@ -37,6 +37,8 @@ internal static class DtoMapping
             SupervisorId = x.SupervisorId,
             ProjectId = x.ProjectId,
             Message = x.Message,
+            SentAt = x.SentAt,
+            SentByStudentId = x.SentByStudentId,
             Status = x.Status,
             Members = x.Members.Select(member => member.ToDto()).ToList(),
             CreatedAt = x.CreatedAt,

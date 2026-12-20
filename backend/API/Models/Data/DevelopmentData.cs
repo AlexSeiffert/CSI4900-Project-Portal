@@ -281,6 +281,9 @@ internal static class DevelopmentData
         db.Projects.AddRange(projects);
         db.Inquiries.AddRange(inquiries);
         db.Users.AddRange(users);
+        db.StudentCommitments.AddRange(inquiries.SelectMany(i => i.Members
+            .Where(m => m.Response == InquiryResponse.Accepted)
+            .Select(m => new StudentCommitment { StudentId = m.StudentId, InquiryId = i.Id, AcceptedAt = i.UpdatedAt })));
 
         // The InMemory provider does not evaluate the SQL default for saved_at.
         db.ChangeTracker.DetectChanges();

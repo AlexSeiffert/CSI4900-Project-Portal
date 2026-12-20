@@ -32,6 +32,8 @@ builder.Services.AddScoped<ProjectsService>();
 builder.Services.AddScoped<StudentsService>();
 builder.Services.AddScoped<SupervisorsService>();
 builder.Services.AddScoped<InquiriesService>();
+builder.Services.AddScoped<StudentFilesService>();
+builder.Services.AddScoped<ExternalLinksService>();
 builder.Services.AddScoped<TopicsService>();
 builder.Services.AddScoped<SavedProjectsService>();
 builder.Services.AddScoped<SettingsService>();

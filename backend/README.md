@@ -95,16 +95,16 @@ For `POST /projects` (paste it over Swagger's example):
 { "title": "Test project", "description": "Testing", "externalUrl": null, "status": "available", "topicIds": [] }
 ```
 
-For `POST /inquiries`. The project's supervisor becomes the inquiry's supervisor; the message is at most 2000 characters:
+For `POST /inquiries`, supply exactly one of `projectId` or `supervisorId`. A project's supervisor is derived by the server. Supply a stable UUID `requestKey` when creating an inquiry; retrying the same key returns the original request without overwriting it. Messages have no application character limit; `partnerEmails` may contain at most one fewer address than the configured maximum group size. Creation is student-only, so Development-header requests also require `X-Dev-User-Role: student`:
 
 ```json
-{ "projectId": "<one of supervisor 2's project ids>", "message": "Hi!" }
+{ "requestKey": "<a new UUID>", "projectId": "<one of supervisor 2's project ids>", "message": "Hi!", "partnerEmails": ["<student 2 email>"] }
 ```
 
 ### Permission checks
 
 As supervisor 1, editing supervisor 2's project or profile gives **403**. As student 1, `GET /students/<student 2's id>` gives
-**404**, and saving into student 2's list gives **403**. As the admin, editing anything works.
+**404**, and saving into student 2's list gives **403**. As the admin, administrative record editing works; student PDFs remain private to their owner and receiving supervisor.
 
 ### Status codes
 
@@ -156,16 +156,23 @@ Every path starts with `/api/v1`.
 | GET | `/inquiries/students/<student id>` | The inquiries a student is a member of | 200 |
 | GET | `/inquiries/supervisors/<supervisor id>` | Inquiries sent to a supervisor | 200 |
 | GET | `/inquiries/projects/<project id>` | Inquiries about a project | 200 |
-| POST | `/inquiries` | Create a draft request about a project (students; you're the creator and first member) | 201 |
-| POST | `/inquiries/<id>/members` | Add a friend by email (creator, draft only, up to the group size setting) | 200 |
+| POST | `/inquiries` | Save a request to an available project or accepting supervisor with its complete group (students only) | 201 |
+| PUT | `/inquiries/<id>` | Replace the message and partner emails on an unsent request; target stays fixed (creator only) | 200 |
+| POST | `/inquiries/<id>/members` | Add a friend by email (creator, draft only, up to the configured group size) | 200 |
 | DELETE | `/inquiries/<id>/members/<student id>` | Leave a request, or (creator) remove a friend from a draft | 204 |
 | POST | `/inquiries/<id>/send` | Mark a draft as sent, after emailing it (a member) | 200 |
 | POST | `/inquiries/<id>/offer` | Offer a match on a sent request (its supervisor) | 200 |
-| POST | `/inquiries/<id>/close` | Close a request at any time (its supervisor) | 200 |
+| POST | `/inquiries/<id>/close` | Close a sent, offered, or matched request (its supervisor) | 200 |
 | POST | `/inquiries/<id>/respond` | Accept or decline an offer (a member); body `{ "accept": true }` | 200 |
-| POST | `/inquiries/<id>/attachments/upload-url` | A signed upload URL for your own file; body `{ "kind": "resume" }` or `transcript` | 200 |
-| POST | `/inquiries/<id>/attachments` | Register an uploaded file: `storagePath`, `kind`, `mimeType`, `sizeBytes` | 201 |
 | GET | `/inquiries/<id>/attachments/<attachment id>/url` | A view link for a file, valid for 5 minutes | 200 |
+| GET | `/inquiries/<id>/files` | Current profile files: own files for students, group files for the receiving supervisor after sending; admins denied | 200 |
+| GET | `/inquiries/<id>/files/<file id>/url` | A private profile PDF view link valid for 5 minutes | 200 |
+| **Student profile files** | | | |
+| GET | `/students/me/files` | Your current résumé and transcript metadata (student only) | 200 |
+| POST | `/students/me/files/upload-url` | Signed upload URL; body `{ "kind": "resume" }` or `transcript` | 200 |
+| POST | `/students/me/files` | Register or replace your current PDF: `storagePath`, `kind`, `mimeType`, `sizeBytes` | 200 |
+| DELETE | `/students/me/files/<kind>` | Remove your profile file metadata and revoke future download access | 204 |
+| GET | `/students/me/files/<file id>/url` | View your own PDF using a link valid for 5 minutes | 200 |
 | **Students** | | | |
 | GET | `/students` | List student profiles you can see (students: only yourself) | 200 |
 | GET | `/students/<id>` | One profile with topics, inquiries and saved projects | 200 |
@@ -181,26 +188,55 @@ Every path starts with `/api/v1`.
 
 ### Inquiries
 
-An inquiry is a request from a group of students (the creator plus friends), up to the group size an admin sets in settings (3 by default), to the supervisor of a
-project. It moves through these statuses:
+Request creation loads only the target project and supervisor needed for eligibility checks. Inquiry details load their related records in one database query.
+
+Supervisors cannot list, read, offer, or close drafts. Students in the group and administrators retain draft access.
+Confirmation is idempotent: the first transition records `sentAt` and `sentByStudentId`; retries return the current
+request without changing those values or reopening a later state. Historical confirmation fields remain null.
+
+An inquiry is a request from students up to the configured group size (3 by default) to the supervisor of a
+project, or directly to a supervisor. Project targets must be available and supervisors must accept inquiries. It moves through these statuses:
 
 | Status | How it gets there |
 | --- | --- |
-| `draft` | Created. The creator adds friends by email; an email that isn't a registered student is rejected |
+| `draft` | Saved when continuing to Outlook. Message and partners are edited together; unregistered, duplicate, self, or excess partners are rejected |
 | `sent` | A member confirms they emailed it (the app opens Outlook; the API only records the answer) |
 | `offered` | The supervisor offers a match |
-| `matched` | Every remaining member has answered and at least one accepted |
-| `closed` | The supervisor closed it, or every member declined |
+| `matched` | Every eligible member has answered and at least one accepted |
+| `closed` | The supervisor closed it, or no pending or accepted eligible members remain |
 
-A member who declines is removed from the inquiry. Accepting an offer also declines every other offer the
-student is still pending on, in the same transaction. Each member uploads their own PDF résumé and transcript
-(2 MB max): ask for an upload URL, `PUT` the file to it with `Content-Type: application/pdf`, then register it.
+A member who declines is removed from the inquiry. Acceptance is permanent for the student account, including after closure. A unique student commitment records the
+chosen inquiry independently of its status. Students cannot accept another project or join a new request once committed.
+Other drafts and sent requests remain; existing draft memberships can be retained when editing. Other open offers keep
+the student as `ineligible`, excluded from pending responses. Later group offers go only to eligible members; offering
+a group with no eligible members returns **409**. Acceptance and sending confirmation run in short serialized database
+transactions to keep overlapping group actions consistent. Supervisors can close an inquiry without releasing commitments.
+
+Students upload PDF résumés and transcripts on their profile (one current file per kind, 2 MB max): ask for a
+profile upload URL, `PUT` the file with `Content-Type: application/pdf`, then register it. Replacing a file updates
+all existing requests to use its latest version. Missing files do not prevent a request. Only the file owner and
+supervisors receiving a sent, offered, or matched request containing that student can read file metadata or request download
+URLs. Partners and administrators have no access. Leaving an inquiry revokes that supervisor's access unless
+another qualifying inquiry exists. Closing a request revokes its document access; a separate qualifying request can retain access. Legacy inquiry attachments follow the same restrictions and cannot be uploaded.
+The private `inquiry-attachments` bucket stores both legacy and profile PDFs. Removed or replaced objects remain
+in storage without read access; physical orphan cleanup is a separate maintenance task. Existing signed download
+URLs expire after five minutes. The email contains an authenticated portal review link, never a PDF URL.
 
 Upload and view links come from Supabase Storage. The API calls Storage with the caller's own bearer token, so
 it needs a real Supabase login (not the Development id) plus `Supabase:Url` (or `Auth:Authority`, from which it
 is derived) and `Supabase:PublishableKey` (or `SUPABASE_PUBLISHABLE_KEY`). Without them those endpoints return
 **503**. The in-memory sample data has inquiries in every status, with login emails like
 `<student>@example.test` so friends can be added by email.
+
+Decline responses return their status from the same database transaction that removes membership. They do not
+require the departing student to read the inquiry after their access has been revoked.
+
+### Workflow migrations
+
+Apply migrations in filename order before deploying the API and frontend. `0014` extends the response enum; `0015`
+introduces commitments, creation keys, confirmation metadata, and workflow permissions. `0016` returns response outcomes after membership removal. `0017` prevents direct deletion of pending members after an offer. Apply each file in its own transaction; the migrations run separately
+because PostgreSQL must commit a new enum value before using it. Existing accepted memberships become permanent
+commitments with an unknown acceptance timestamp. Conflicting historical acceptances stop migration for manual resolution.
 
 ## 5. Tests
 
@@ -209,6 +245,24 @@ dotnet test uoProjects.slnx
 ```
 
 They use the fake database, need no `.env`, and run on every pull request. Database permission rules are tested in [db/tests](../db/tests).
+
+`backend/tests/inquiry-workflow.mjs` exercises the real API against a disposable Supabase database. It covers all
+accept/decline outcomes and response orders for groups of one to three students, role permissions, draft editing,
+retries, closure, permanent commitments, file metadata access, and concurrent acceptance. It also checks direct
+membership writes against the API's rules. Start a separate Development API on port 5057 using that disposable
+database and disable development seeding, then run:
+
+```sh
+node backend/tests/inquiry-workflow.mjs http://127.0.0.1:5057/api/v1/ supabase_db_<folder> /tmp/inquiry-results.json
+```
+
+The script creates and deletes its own fixtures. It only accepts a local API URL and a local Supabase container
+name. `WORKFLOW_SCENARIO` optionally filters scenario names by regular expression. Run it separately from pgTAP
+and other fixture-generating checks. Email delivery, real Supabase sign-in, and PDF binary transfers are outside
+this Development-header integration suite.
+
+Direct membership deletion cannot bypass answering an open offer. The database rejects removing a pending
+member from an offered, matched, or closed inquiry; the response function can remove a member after a decline.
 
 ## 6. Troubleshooting
 

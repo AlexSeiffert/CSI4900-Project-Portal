@@ -1,0 +1,62 @@
+@namespace uoProjects.Inquiries
+
+<NavigationLock ConfirmExternalNavigation="@(IsDirty || uploading)" OnBeforeInternalNavigation="BeforeNavigationAsync" />
+
+@if (!loaded)
+{
+    <LoadingState Layout="LoadingState.SkeletonLayout.Detail" Message="Loading request…" />
+}
+else if (supervisor is null)
+{
+    <BackLink Href="projects" Label="Browse projects" />
+    <p role="status" class="mt-6">Start a request from a specific project or supervisor.</p>
+}
+else
+{
+    <BackLink Href="@BackHref" Label="Back to details" />
+    <PageHeader Title="@(project?.Title ?? $"Request to {supervisor.DisplayName}")" Description="@(maxMembers == 1 ? "Write your request. Requests are limited to one student." : $"Write your request and choose up to {maxMembers - 1} {(maxMembers == 2 ? "partner" : "partners")}.")" />
+    <form class="card mt-8 max-w-2xl space-y-5" @onsubmit="ContinueAsync" @onsubmit:preventDefault>
+        <p class="text-text-secondary">To: @supervisor.DisplayName &lt;@supervisor.ContactEmail&gt;</p>
+        <FormField Label="Message">
+            <textarea class="field min-h-40" @bind="message" @bind:event="oninput" disabled="@busy"></textarea>
+        </FormField>
+        @for (var i = 0; i < partners.Count; i++)
+        {
+            var index = i;
+            <FormField Label="@(index == 0 ? "Partner email (optional)" : $"Partner {index + 1} email (optional)")">
+                <input class="field" type="email" @bind="partners[index]" @bind:event="oninput" disabled="@busy" />
+            </FormField>
+        }
+        <Panel Title="Your documents (optional)" Description="Upload your own PDFs here, or send without them. Changes also update My Profile and your other requests. Your partners manage their own documents.">
+            <ProfileFiles Editable="true" Disabled="busy" BusyChanged="value => uploading = value" />
+        </Panel>
+        @if (!Eligible)
+        {
+            <p role="status">This project or supervisor is not accepting requests.</p>
+        }
+        <MudButton ButtonType="ButtonType.Submit" Class="btn" Disabled="@(busy || uploading || !Eligible)">Continue to Outlook</MudButton>
+        @if (CanConfirm)
+        {
+            <section id="@ConfirmationId" tabindex="-1" aria-labelledby="@($"{ConfirmationId}-heading")" class="scroll-mt-6 space-y-4 border-t border-border pt-5">
+                <h2 id="@($"{ConfirmationId}-heading")" class="text-lg font-semibold">Did you send it?</h2>
+                <div class="flex gap-3">
+                    <MudButton Class="btn btn-sm" OnClick="ConfirmAsync" Disabled="@(busy || uploading)">Yes, I sent it</MudButton>
+                    <MudButton Class="btn btn-secondary btn-sm" OnClick="NotYet" Disabled="busy">Not yet</MudButton>
+                </div>
+                <p class="text-sm text-text-secondary">If Outlook opens your inbox, use the fields below to compose the email. Your request is saved until you confirm sending.</p>
+                @if (OutlookLink.UsesShortBody(saved!, User.Id, Nav.BaseUri))
+                {
+                    <p class="text-sm text-text-secondary">The full message is saved in the portal. Outlook receives a short email with its review link. You can also copy the full message below.</p>
+                }
+                <details>
+                    <summary class="cursor-pointer text-focus">Email fields and full message</summary>
+                    <FormField Label="To"><input class="field" readonly value="@saved!.Supervisor?.ContactEmail" /></FormField>
+                    <FormField Label="CC"><input class="field" readonly value="@OutlookLink.Cc(saved!, User.Id)" /></FormField>
+                    <FormField Label="Subject"><input class="field" readonly value="@OutlookLink.Subject(saved!)" /></FormField>
+                    <FormField Label="Body"><textarea class="field min-h-40" readonly>@OutlookLink.Body(saved!, Nav.BaseUri)</textarea></FormField>
+                    <MudButton Class="btn btn-secondary btn-sm" OnClick="CopyAsync">Copy full message</MudButton>
+                </details>
+            </section>
+        }
+    </form>
+}
