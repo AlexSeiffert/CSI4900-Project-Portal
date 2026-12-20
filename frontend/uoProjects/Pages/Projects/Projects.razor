@@ -2,7 +2,46 @@
 @page "/projects"
 
 <PageTitle>Projects · uoProjects</PageTitle>
-
 <SiteShell Current="projects">
-    <PageHeader Title="Projects" Description="Find an honours project based on your interests." />
+    <PageHeader Title="Projects" Description="@(supervisorView ? "Browse listed projects and their supervisors." : "Find an honours project based on your interests.")" />
+    <div class="mt-8 space-y-4">
+        <div role="group" aria-label="Search and filter projects" class="flex flex-wrap items-center gap-3">
+            <SearchBox Query="@query" QueryChanged="value => query = value" Placeholder="Search projects" />
+            <MudSelect T="Guid" MultiSelection="true" SelectedValues="selectedTopics" SelectedValuesChanged="values => selectedTopics = values.ToArray()"
+                       ToStringFunc="TopicName" MultiSelectionTextFunc="@(values => $"{values.Count} selected")" Placeholder="All topics" Variant="Variant.Text" Underline="false" Margin="Margin.None"
+                       AnchorOrigin="Origin.BottomLeft" TransformOrigin="Origin.TopLeft" Dense="true" Class="app-select w-full sm:w-56 sm:flex-none" Style="--select-label: 'Topics'" aria-label="Topics" Disabled="@(!loaded || projects is null)"
+                       OpenIcon="@LucideIcons.Svg("chevron-down")" CloseIcon="@LucideIcons.Svg("chevron-down")">
+                @foreach (var topic in Topics)
+                {
+                    <MudSelectItem T="Guid" Value="topic.Id">@topic.Name</MudSelectItem>
+                }
+            </MudSelect>
+            <SelectBox Label="Status" @bind-Value="status" Options="StatusOptions" Disabled="@(!loaded || projects is null)" />
+            @if (selectedTopics.Count > 0)
+            {
+                <MudButton Class="btn btn-secondary btn-sm" OnClick="ClearTopics">Clear topics</MudButton>
+            }
+        </div>
+        @if (!loaded) { <LoadingState Message="Loading projects…" /> }
+        else if (projects is null || supervisors is null) { <ErrorState Message="Could not load projects." OnRetry="LoadAsync" /> }
+        else
+        {
+            <Panel Title="Projects" Flush>
+                <DataTable Items="Filtered" PageSize="10" Empty="No projects found.">
+                    <DataColumn Title="Project" SortBy="p => p.Title">
+                        <a class="text-focus hover:underline" href="@($"projects/{context.Id}")">@context.Title</a>
+                    </DataColumn>
+                    <DataColumn Title="Supervisor" SortBy="p => SupervisorName(p)">
+                        <a class="text-focus hover:underline" href="@($"supervisors/{context.SupervisorId}")">@SupervisorName(context)</a>
+                    </DataColumn>
+                    <DataColumn Title="Status" SortBy="p => p.Status"><StatusPill Status="@Display.Project(context.Status)" /></DataColumn>
+                    <DataColumn Title="Topics" Class="whitespace-normal">
+                        <div class="flex flex-col items-start gap-1.5">
+                            @foreach (var topic in context.Topics ?? []) { <TopicChip Name="@topic.Name" /> }
+                        </div>
+                    </DataColumn>
+                </DataTable>
+            </Panel>
+        }
+    </div>
 </SiteShell>

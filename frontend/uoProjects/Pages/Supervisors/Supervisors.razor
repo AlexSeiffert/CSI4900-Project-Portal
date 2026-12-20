@@ -1,8 +1,43 @@
 @namespace uoProjects.Pages
 @page "/supervisors"
+@inject SupervisorsService SupervisorsService
+@inject AuthSession Auth
 
 <PageTitle>Supervisors · uoProjects</PageTitle>
-
 <SiteShell Current="supervisors">
-    <PageHeader Title="Supervisors" Description="Find and connect with project supervisors." />
+    <PageHeader Title="Supervisors" Description="@(supervisorView ? "Browse supervisor profiles and their projects." : "Find and connect with project supervisors.")" />
+    <div class="mt-8 space-y-4">
+        <SearchBox Query="@query" QueryChanged="value => query = value" Placeholder="Search supervisors" />
+        @if (!loaded) { <LoadingState Message="Loading supervisors…" /> }
+        else if (supervisors is null) { <ErrorState Message="Could not load supervisors." OnRetry="LoadAsync" /> }
+        else
+        {
+            <Panel Title="Supervisors" Flush>
+                <DataTable Items="Filtered" PageSize="10" Empty="No supervisors found.">
+                    <DataColumn Title="Name" SortBy="s => s.DisplayName">
+                        <a class="text-focus hover:underline" href="@($"supervisors/{context.UserId}")">@context.DisplayName</a>
+                    </DataColumn>
+                    <DataColumn Title="Contact email" SortBy="s => s.ContactEmail">@context.ContactEmail</DataColumn>
+                    <DataColumn Title="Status" SortBy="s => s.AcceptingInquiries">
+                        <StatusPill Status="@(context.AcceptingInquiries ? ("Accepting inquiries", "var(--color-success)") : ("Paused", "var(--color-muted)"))" />
+                    </DataColumn>
+                </DataTable>
+            </Panel>
+        }
+    </div>
 </SiteShell>
+@code {
+    private List<Supervisor>? supervisors;
+    private bool loaded;
+    private bool supervisorView;
+    private string query = "";
+    private IEnumerable<Supervisor> Filtered => (supervisors ?? []).Where(s => s.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) || s.ContactEmail.Contains(query, StringComparison.OrdinalIgnoreCase));
+    protected override async Task OnInitializedAsync()
+    {
+        var userTask = Auth.GetUserAsync();
+        var loadTask = LoadAsync();
+        supervisorView = (await userTask)?.Role == "supervisor";
+        await loadTask;
+    }
+    private async Task LoadAsync() { supervisors = await SupervisorsService.ListAsync(); loaded = true; }
+}

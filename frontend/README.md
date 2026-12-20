@@ -15,12 +15,15 @@ Routable views live in feature folders under `Pages/`. Admin components are grou
 | `/supervisor-home` | Inquiries sent to the supervisor | Supervisor only |
 | `/supervisor-home/inquiries/{id}` | One inquiry: message, students, every student's files, offer a match or close | Supervisor only |
 | `/admin-home` (and `/admin-home/{Tab}/{ItemId}`) | Admin dashboard | Admin only |
-| `/projects`, `/supervisors`, `/user` | Browse and profile shells | Students and supervisors |
+| `/projects`, `/projects/{id}`, `/supervisors`, `/supervisors/{id}` | Searchable read-only lists and details | Students and supervisors |
+| `/user` | Your account | Students and supervisors |
 | `/admin-preview` | Read-only sample dashboard | Development only |
 
 `RoleGate` (in `Auth/`) redirects signed-out users to `/login?returnUrl=…`, which brings them back after signing in, and users with the wrong role to their own home.
 
 ## Requests and inquiries
+
+The project search places text search, a multi-select topic dropdown, and status selection together in a responsive toolbar. Selecting topics matches projects with any selected topic; clearing them restores all topics. Status selection supports available, unavailable, archived, or all projects. The table links each project to its supervisor, and search includes supervisor names. Supervisor views use browsing descriptions instead of student-facing project and supervision prompts.
 
 The pages in `Inquiries/` cover group requests (see "Inquiries" in the [backend guide](../backend/README.md) for the statuses).
 
