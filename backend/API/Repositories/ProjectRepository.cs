@@ -262,15 +262,29 @@ public class ProjectRepository(ApplicationDbContext db) : IProjectRepository
     {
         try
         {
-            var project = await _db.Projects.Include(project => project.Topics).Include(project => project.Inquiries)
+            if (_db.Database.IsNpgsql())
+            {
+                if (!await _db.Projects.AsNoTracking().AnyAsync(project => project.Id == projectId, cancellationToken))
+                {
+                    return false;
+                }
+                await _db.Database.ExecuteSqlAsync($"select public.delete_project({projectId})", cancellationToken);
+                return true;
+            }
+            var project = await _db.Projects.Include(project => project.Topics)
+                .Include(project => project.Inquiries).ThenInclude(inquiry => inquiry.Members)
+                .Include(project => project.Inquiries).ThenInclude(inquiry => inquiry.Attachments)
                 .SingleOrDefaultAsync(project => project.Id == projectId, cancellationToken);
             if (project == null)
             {
                 return false;
             }
-            // Load dependents so InMemory mirrors PostgreSQL's CASCADE and SET NULL behavior.
+            // Load dependents so InMemory mirrors PostgreSQL's CASCADE behavior.
             await _db.Students.Include(student => student.SavedProjects)
                 .Where(student => student.SavedProjects.Any(saved => saved.Id == projectId)).LoadAsync(cancellationToken);
+            var inquiryIds = project.Inquiries.Select(inquiry => inquiry.Id).ToList();
+            _db.StudentCommitments.RemoveRange(_db.StudentCommitments.Where(commitment => inquiryIds.Contains(commitment.InquiryId)));
+            _db.Inquiries.RemoveRange(project.Inquiries);
             _db.Projects.Remove(project);
             await _db.SaveChangesOrForbiddenAsync(nameof(DeleteProject), cancellationToken);
             return true;

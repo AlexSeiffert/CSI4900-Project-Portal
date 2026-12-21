@@ -50,7 +50,7 @@ else
                 <span class="ml-auto flex flex-wrap items-center gap-2">
                     @if (confirmingDelete)
                     {
-                        <span class="text-sm text-text-secondary">Delete for good? Its inquiries stay, unlinked.</span>
+                        <span class="text-sm text-text-secondary">Delete for good? Its inquiries and any accepted students are removed.</span>
                         <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Ripple="false" Class="btn btn-sm bg-error hover:bg-error-text" OnClick="DeleteAsync" Disabled="busy">Delete</MudButton>
                         <MudButton Variant="Variant.Outlined" DropShadow="false" Ripple="false" Class="btn btn-secondary btn-sm" OnClick="@(() => confirmingDelete = false)">Cancel</MudButton>
                     }

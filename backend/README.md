@@ -149,7 +149,7 @@ Every path starts with `/api/v1`.
 | PUT | `/projects/<id>` | Edit a project (owner or admin) | 200 |
 | POST | `/projects/archive-all` | Archive every project that isn't archived (admin); returns `{ "count": n }` | 200 |
 | POST | `/projects/unarchive-all` | Make every archived project `available` again (admin); returns `{ "count": n }` | 200 |
-| DELETE | `/projects/<id>` | Delete a project (owner or admin) | 204 |
+| DELETE | `/projects/<id>` | Delete a project and its inquiries, including any accepted students (owner or admin) | 204 |
 | **Inquiries** | | | |
 | GET | `/inquiries` | List the inquiries you're part of (admins: all), each with its members | 200 |
 | GET | `/inquiries/<id>` | One inquiry with its creator, supervisor, project, members (with emails) and attachments | 200 |

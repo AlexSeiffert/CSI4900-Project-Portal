@@ -25,7 +25,7 @@
 -- The primary key is (inquiry_id, student_id). An inquiry has at most 3 members, the creator
 -- included. The creator adds friends by email (find_student_by_email) while it is a draft.
 --
--- If the project is later deleted, the inquiry stays and project_id becomes null.
+-- If the project is deleted (delete_project, 0015), its inquiries and the students' acceptances are deleted with it.
 --
 -- Status changes:
 -- | change              | who                                                                      |

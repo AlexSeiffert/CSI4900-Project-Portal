@@ -27,6 +27,10 @@
             {
                 <MudButton Href="@($"student-home/requests/new?projectId={project.Id}")" Class="btn">Request this project</MudButton>
             }
+            else if (student)
+            {
+                <p class="text-text-secondary" role="status">@UnavailableReason</p>
+            }
         </div>
     }
 </SiteShell>
@@ -39,6 +43,9 @@
     private Project? project;
     private Supervisor? supervisor;
     private bool loaded;
+    private string UnavailableReason => project!.Taken ? "A student has already accepted this project."
+        : project.Status != ProjectStatus.Available ? "This project isn't open for requests."
+        : $"{supervisor?.DisplayName ?? "This supervisor"} isn't accepting inquiries right now.";
     protected override Task OnParametersSetAsync() => LoadAsync();
     private async Task ToggleSavedAsync()
     {

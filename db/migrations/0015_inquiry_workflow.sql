@@ -287,3 +287,20 @@ returns setof uuid language sql stable security definer set search_path = public
 $$;
 revoke all on function public.taken_project_ids() from public, anon;
 grant execute on function public.taken_project_ids() to authenticated;
+
+create function public.delete_project(p_project_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare p public.projects;
+begin
+  perform pg_advisory_xact_lock(4900, 1);
+  select * into p from public.projects where id = p_project_id for update;
+  if p.id is null or not coalesce(p.supervisor_id = auth.uid() or public.current_user_role() = 'admin', false) then
+    raise exception 'Project not found' using errcode = '42501';
+  end if;
+  delete from public.student_commitments where inquiry_id in (select id from public.inquiries where project_id = p.id);
+  delete from public.inquiries where project_id = p.id;
+  delete from public.projects where id = p.id;
+end;
+$$;
+revoke all on function public.delete_project(uuid) from public, anon;
+grant execute on function public.delete_project(uuid) to authenticated;
