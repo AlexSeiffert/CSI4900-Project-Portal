@@ -22,7 +22,7 @@ else
     <RecordHeader Title="@(IsNew ? "New project" : project!.Title)" BackHref="@($"{BasePath}/projects")" BackLabel="All projects">
         @if (!IsNew)
         {
-            <StatusPill Status="@Display.Project(project!.Status)" />
+            <StatusPill Status="@Display.Project(project!)" />
             <a class="hover:text-focus hover:underline" href="@($"{BasePath}/supervisors/{project.SupervisorId}")">@Data.NameOf(project.SupervisorId)</a>
             <span class="inline-flex items-center gap-1.5"><Icon Name="send" />@Data.InquiriesFor(project.Id).Count() inquiries</span>
             <span class="inline-flex items-center gap-1.5"><Icon Name="bookmark" />@Data.SavesOf(project.Id) saves</span>

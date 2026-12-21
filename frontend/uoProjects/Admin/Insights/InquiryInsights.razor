@@ -1,4 +1,4 @@
-<Panel Title="Where inquiries end up" Description="Every inquiry sent, and how many matched, closed without a match, or are still open.">
+<Panel Title="Where inquiries end up" Description="Every inquiry sent, and how many were accepted, closed, or are still open.">
     <InquirySankey Total="@Data.Inquiries.Count" Matched="@Data.Inquiries.Count(i => i.Status == InquiryStatus.Matched)"
                    Closed="@Data.Inquiries.Count(i => i.Status == InquiryStatus.Closed)" Open="@Data.Inquiries.Count(AdminData.IsOpen)" />
 </Panel>

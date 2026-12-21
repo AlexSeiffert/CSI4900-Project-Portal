@@ -11,7 +11,14 @@
         {
             var active = key == Current;
             <a href="@HrefFor(key)" aria-current="@(active ? "page" : null)" title="@label" class="side-link">
-                <Icon Name="@IconFor(key)" Class="size-5" />
+                @if (MaterialIconFor(key) is { } material)
+                {
+                    <MudIcon Icon="@material" Style="font-size: 20px" aria-hidden="true" />
+                }
+                else
+                {
+                    <Icon Name="@IconFor(key)" Class="size-5" />
+                }
                 <span class="sr-only min-[700px]:not-sr-only">@label</span>
             </a>
         }

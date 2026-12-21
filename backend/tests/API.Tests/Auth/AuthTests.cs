@@ -5,7 +5,6 @@ using API.Tests.Support;
 
 namespace API.Tests.Auth;
 
-// Tests for reading the user from a token and for building the claims sent to the database.
 public class AuthTests
 {
     [Fact]

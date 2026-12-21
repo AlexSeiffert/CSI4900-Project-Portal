@@ -1,0 +1,12 @@
+@namespace uoProjects.Components
+<button type="button" class="@($"inline-flex size-8 items-center justify-center rounded-full transition-colors hover:bg-surface-hover {(On ? "text-primary" : "text-text-faint hover:text-text")}")"
+        aria-pressed="@(On ? "true" : "false")" aria-label="@Label" title="@(On ? "Remove from saved" : "Save")" disabled="@Busy" @onclick="OnToggle">
+    <Icon Name="bookmark" Class="size-5" Fill="@(On ? "var(--color-primary)" : "none")" />
+</button>
+
+@code {
+    [Parameter, EditorRequired] public bool On { get; set; }
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback OnToggle { get; set; }
+}

@@ -53,7 +53,6 @@ public class SupervisorRepository(ApplicationDbContext db) : ISupervisorReposito
         try
         {
             await _db.ReplaceTopics(profile.TopicInterests, topicIds, nameof(UpdateSupervisor), cancellationToken);
-            // Returns Forbidden if the database blocks this user from editing this profile.
             await _db.SaveChangesOrForbiddenAsync(nameof(UpdateSupervisor), cancellationToken);
             return profile;
         }

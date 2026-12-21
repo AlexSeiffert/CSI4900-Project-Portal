@@ -167,6 +167,21 @@ public class ProjectRepository(ApplicationDbContext db) : IProjectRepository
         }
     }
 
+    public async Task<Guid[]> GetTakenProjectIds(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (_db.Database.IsNpgsql())
+                return [.. await _db.Database.SqlQuery<Guid>($"select p as \"Value\" from public.taken_project_ids() as p").ToListAsync(cancellationToken)];
+            return await _db.Inquiries.Where(i => i.ProjectId != null && i.Members.Any(m => m.Response == InquiryResponse.Accepted))
+                .Select(i => i.ProjectId!.Value).Distinct().ToArrayAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not RepositoryException)
+        {
+            throw new RepositoryException(nameof(GetTakenProjectIds), exception);
+        }
+    }
+
     public async Task<Project?> GetProjectForInquiry(Guid projectId, CancellationToken cancellationToken = default)
     {
         try
@@ -213,7 +228,6 @@ public class ProjectRepository(ApplicationDbContext db) : IProjectRepository
         try
         {
             await _db.ReplaceTopics(project.Topics, topicIds, nameof(UpdateProject), cancellationToken);
-            // Returns Forbidden if the database blocks this user from editing the project.
             await _db.SaveChangesOrForbiddenAsync(nameof(UpdateProject), cancellationToken);
             await _db.Entry(project).Reference(x => x.Supervisor).LoadAsync(cancellationToken);
             return project;
@@ -258,7 +272,6 @@ public class ProjectRepository(ApplicationDbContext db) : IProjectRepository
             await _db.Students.Include(student => student.SavedProjects)
                 .Where(student => student.SavedProjects.Any(saved => saved.Id == projectId)).LoadAsync(cancellationToken);
             _db.Projects.Remove(project);
-            // Returns Forbidden if the database blocks this user from deleting the project.
             await _db.SaveChangesOrForbiddenAsync(nameof(DeleteProject), cancellationToken);
             return true;
         }

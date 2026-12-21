@@ -41,7 +41,6 @@ public class StudentRepository(ApplicationDbContext db) : IStudentRepository
         try
         {
             await _db.ReplaceTopics(profile.TopicInterests, topicIds, nameof(UpdateStudent), cancellationToken);
-            // Returns Forbidden if the database blocks this user from editing this profile.
             await _db.SaveChangesOrForbiddenAsync(nameof(UpdateStudent), cancellationToken);
             return profile;
         }

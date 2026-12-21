@@ -26,6 +26,19 @@ public class ProjectRepositoryTests
     }
 
     [Fact]
+    public async Task GetTakenProjectIds_ReturnsProjectsWithAnAcceptedMember()
+    {
+        await using var context = await RepositoryTestContext.CreateAsync();
+        var repository = new ProjectRepository(context.Db);
+        Assert.Empty(await repository.GetTakenProjectIds());
+
+        (await context.Db.InquiryMembers.SingleAsync(m => m.InquiryId == context.Inquiry.Id)).Response = InquiryResponse.Accepted;
+        await context.Db.SaveChangesAsync();
+
+        Assert.Equal([context.Project.Id], await repository.GetTakenProjectIds());
+    }
+
+    [Fact]
     public async Task GetPage_FiltersAndSortsBeforePaging()
     {
         await using var context = await RepositoryTestContext.CreateAsync();

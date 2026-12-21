@@ -18,10 +18,10 @@
             <Panel Title="Profile">
                 <p class="whitespace-pre-wrap">@supervisor.AboutMe</p>
                 <div class="mt-4">@foreach (var topic in supervisor.TopicInterests ?? []) { <TopicChip Name="@topic.Name" /> }</div>
-                @if (ProjectPage.SafeUrl(supervisor.ExternalUrl) is { } url) { <a class="text-focus hover:underline" href="@url" target="_blank" rel="noopener noreferrer">Website</a> }
+                @if (ProjectPage.SafeUrl(supervisor.ExternalUrl) is { } url) { <a class="font-semibold hover:text-focus hover:underline" href="@url" target="_blank" rel="noopener noreferrer">Website</a> }
                 @if (student && supervisor.AcceptingInquiries)
                 {
-                    <MudButton Href="@($"student-home/requests/new?supervisorId={supervisor.UserId}")" Class="btn mt-4">Request supervision</MudButton>
+                    <MudButton Href="@OutlookLink.Contact(supervisor.ContactEmail)" Target="_blank" Class="btn mt-4">Contact supervisor</MudButton>
                 }
             </Panel>
             <Panel Title="Projects" Flush>
@@ -29,8 +29,8 @@
                 else
                 {
                     <DataTable Items="projects.Where(p => p.SupervisorId == Id)" PageSize="10" Empty="No projects listed.">
-                        <DataColumn Title="Project" SortBy="p => p.Title"><a class="text-focus hover:underline" href="@($"projects/{context.Id}")">@context.Title</a></DataColumn>
-                        <DataColumn Title="Status" SortBy="p => p.Status"><StatusPill Status="@Display.Project(context.Status)" /></DataColumn>
+                        <DataColumn Title="Project" SortBy="p => p.Title"><a class="font-semibold hover:text-focus hover:underline" href="@($"projects/{context.Id}")">@context.Title</a></DataColumn>
+                        <DataColumn Title="Status" SortBy="p => p.Status"><StatusPill Status="@Display.Project(context)" /></DataColumn>
                     </DataTable>
                 }
             </Panel>

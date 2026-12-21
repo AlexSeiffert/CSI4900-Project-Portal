@@ -30,6 +30,11 @@ public class NotificationService(ISnackbar snackbar, ILogger<NotificationService
         Error(message, $"api-error:{exception.Operation}");
     }
 
+    public void Success(string message)
+    {
+        snackbar.Add(message, Severity.Success);
+    }
+
     public void Error(string message, string? key = null)
     {
         snackbar.Add(message, Severity.Error, options =>

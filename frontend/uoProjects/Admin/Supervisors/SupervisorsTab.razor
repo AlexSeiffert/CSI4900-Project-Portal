@@ -22,10 +22,10 @@
         <DataColumn Title="Open 7+ days" SortBy="s => Stale(s)" DescendingFirst>
             <span class="tabular-nums @(Stale(context) > 0 ? "font-semibold text-feedback-error" : "text-text-secondary")" title="@($"Inquiries sent {AdminData.StaleAfter.Days}+ days ago with no outcome yet")">@Stale(context)</span>
         </DataColumn>
-        <DataColumn Title="Match rate" SortBy="s => Data.MatchRate(s.UserId)" Export="s => MatchRateText(s)" DescendingFirst>
+        <DataColumn Title="Acceptance rate" SortBy="s => Data.MatchRate(s.UserId)" Export="s => MatchRateText(s)" DescendingFirst>
             @if (Data.MatchRate(context.UserId) is { } rate)
             {
-                <RingMeter Value="rate" Title="Share of their inquiries that ended in a match" />
+                <RingMeter Value="rate" Title="Share of their inquiries that ended in an acceptance" />
             }
             else
             {

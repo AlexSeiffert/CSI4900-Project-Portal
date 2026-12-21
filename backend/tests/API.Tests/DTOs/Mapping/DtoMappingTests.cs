@@ -75,7 +75,6 @@ public class DtoMappingTests
         Assert.Null(result.Supervisor.Inquiries);
         Assert.Null(result.Project!.Supervisor);
         Assert.Null(result.Project.Inquiries);
-        // No loops left, so it serializes without a ReferenceHandler and without null placeholders.
         Assert.DoesNotContain("[null", JsonSerializer.Serialize(result));
     }
 

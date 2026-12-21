@@ -19,12 +19,6 @@
                 }
             </nav>
             <div class="mt-auto flex flex-col gap-2 pt-6">
-                <nav aria-label="Account navigation">
-                    <a href="user" aria-current="@(Current == "user" ? "page" : null)" title="My Profile" class="side-link">
-                        <MudIcon Icon="@Icons.Material.Outlined.Person" Style="font-size: 20px" aria-hidden="true" />
-                        <span class="sr-only min-[700px]:not-sr-only">My Profile</span>
-                    </a>
-                </nav>
                 <p class="hidden break-words px-2 text-[11px] leading-snug text-text-faint min-[700px]:block" title="@user.Name">@user.Name</p>
                 <MudButton Variant="Variant.Outlined" DropShadow="false" Ripple="false" title="Sign out" OnClick="SignOutAsync"
                            Class="btn btn-secondary btn-sm w-full max-[699px]:px-0">

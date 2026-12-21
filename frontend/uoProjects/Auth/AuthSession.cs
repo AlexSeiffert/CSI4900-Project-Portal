@@ -106,7 +106,6 @@ public sealed class AuthSession(HttpClient http, IConfiguration config, IJSRunti
             }
             catch (JSException)
             {
-                // Keep the session in memory if storage is unavailable.
             }
 
             return null;
@@ -145,7 +144,6 @@ public sealed class AuthSession(HttpClient http, IConfiguration config, IJSRunti
         }
         catch (JSException)
         {
-            // The in-memory session is already cleared.
         }
     }
 

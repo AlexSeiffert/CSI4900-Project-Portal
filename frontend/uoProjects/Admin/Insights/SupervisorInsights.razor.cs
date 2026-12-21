@@ -49,6 +49,6 @@ private const int Top = 10;
                 new { name = "Supervisors", color = "mono-4", data = ranges.Select(r => (object)new { value = r.Count, color = r.Color }) },
             },
         };
-        rateNote = $"Distribution of match rates across the {accepting.Count} supervisors accepting inquiries this term.";
+        rateNote = $"Distribution of acceptance rates across the {accepting.Count} supervisors accepting inquiries this term.";
     }
 }

@@ -58,7 +58,6 @@ public abstract class HttpBaseService(HttpClient httpClient, NotificationService
                 }
                 catch (JsonException)
                 {
-                    // Empty, HTML, or malformed error bodies still retain the HTTP status.
                 }
 
                 throw ServiceException.FromResponse(operation, response.StatusCode, problem);

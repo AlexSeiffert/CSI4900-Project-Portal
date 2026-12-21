@@ -50,7 +50,6 @@ public class SavedProjectRepository(ApplicationDbContext db) : ISavedProjectRepo
                 await _db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO public.student_saved_projects (student_id, project_id) VALUES ({studentId}, {projectId}) ON CONFLICT (student_id, project_id) DO NOTHING", cancellationToken);
                 return;
             }
-            // Saving twice is fine: Postgres uses ON CONFLICT above, and the fake database checks first.
             var savedProjects = _db.Set<Dictionary<string, object>>("student_saved_projects");
             if (await savedProjects.AnyAsync(saved => EF.Property<Guid>(saved, "student_id") == studentId
                     && EF.Property<Guid>(saved, "project_id") == projectId, cancellationToken))

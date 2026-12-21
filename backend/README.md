@@ -95,7 +95,7 @@ For `POST /projects` (paste it over Swagger's example):
 { "title": "Test project", "description": "Testing", "externalUrl": null, "status": "available", "topicIds": [] }
 ```
 
-For `POST /inquiries`, supply exactly one of `projectId` or `supervisorId`. A project's supervisor is derived by the server. Supply a stable UUID `requestKey` when creating an inquiry; retrying the same key returns the original request without overwriting it. Messages have no application character limit; `partnerEmails` may contain at most one fewer address than the configured maximum group size. Creation is student-only, so Development-header requests also require `X-Dev-User-Role: student`:
+For `POST /inquiries`, supply exactly one of `projectId` or `supervisorId` (the interface only sends `projectId`). A project's supervisor is derived by the server. Supply a stable UUID `requestKey` when creating an inquiry; retrying the same key returns the original request without overwriting it. Messages have no application character limit; `partnerEmails` may contain at most one fewer address than the configured maximum group size. Creation is student-only, so Development-header requests also require `X-Dev-User-Role: student`:
 
 ```json
 { "requestKey": "<a new UUID>", "projectId": "<one of supervisor 2's project ids>", "message": "Hi!", "partnerEmails": ["<student 2 email>"] }
@@ -202,15 +202,15 @@ project, or directly to a supervisor. Project targets must be available and supe
 | `draft` | Saved when continuing to Outlook. Message and partners are edited together; unregistered, duplicate, self, or excess partners are rejected |
 | `sent` | A member confirms they emailed it (the app opens Outlook; the API only records the answer) |
 | `offered` | The supervisor offers a match |
-| `matched` | Every eligible member has answered and at least one accepted |
+| `matched` | Every eligible member has answered and at least one accepted (shown as "Accepted" in the interface) |
 | `closed` | The supervisor closed it, or no pending or accepted eligible members remain |
 
 A member who declines is removed from the inquiry. Acceptance is permanent for the student account, including after closure. A unique student commitment records the
 chosen inquiry independently of its status. Students cannot accept another project or join a new request once committed.
-Other drafts and sent requests remain; existing draft memberships can be retained when editing. Other open offers keep
+Other drafts and sent requests remain; existing draft memberships can be retained when editing. Inquiry lists and details report a committed student's pending membership on a draft or sent inquiry as `ineligible`. Other open offers keep
 the student as `ineligible`, excluded from pending responses. Later group offers go only to eligible members; offering
 a group with no eligible members returns **409**. Acceptance and sending confirmation run in short serialized database
-transactions to keep overlapping group actions consistent. Supervisors can close an inquiry without releasing commitments.
+transactions to keep overlapping group actions consistent. Supervisors can close an inquiry without releasing commitments. Projects report `taken` while any student has accepted them, and new requests to a taken project are rejected.
 
 Students upload PDF résumés and transcripts on their profile (one current file per kind, 2 MB max): ask for a
 profile upload URL, `PUT` the file with `Content-Type: application/pdf`, then register it. Replacing a file updates
@@ -233,10 +233,7 @@ require the departing student to read the inquiry after their access has been re
 
 ### Workflow migrations
 
-Apply migrations in filename order before deploying the API and frontend. `0014` extends the response enum; `0015`
-introduces commitments, creation keys, confirmation metadata, and workflow permissions. `0016` returns response outcomes after membership removal. `0017` prevents direct deletion of pending members after an offer. Apply each file in its own transaction; the migrations run separately
-because PostgreSQL must commit a new enum value before using it. Existing accepted memberships become permanent
-commitments with an unknown acceptance timestamp. Conflicting historical acceptances stop migration for manual resolution.
+Apply the files in `db/migrations` in filename order, each in its own transaction, before deploying the API and frontend. `0015` holds the whole inquiry workflow: permanent acceptances ("commitments"), request keys, send confirmation, offer and response rules, and the `taken_project_ids()` lookup that marks a project `taken`. The `ineligible` response value comes from `0009`. Existing accepted memberships become commitments with an unknown acceptance time, and conflicting historical acceptances stop the migration so you can fix them by hand.
 
 ## 5. Tests
 

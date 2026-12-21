@@ -4,6 +4,7 @@ using API.DTOs;
 using API.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 using API.DTOs.Request;
+using API.Exceptions;
 
 using System.ComponentModel.DataAnnotations;
 using ProjectStatus = API.Models.ProjectStatus;
@@ -84,6 +85,7 @@ public class ProjectsController(IProjectService service, ISupervisorService supe
     {
         if (!User.IsAdmin())
         {
+            await RequireOwnerAsync(projectId, cancellationToken);
             request.SupervisorId = null;
         }
         else if (request.SupervisorId.HasValue && !await ValidateSupervisorAsync(request.SupervisorId, cancellationToken))
@@ -115,8 +117,21 @@ public class ProjectsController(IProjectService service, ISupervisorService supe
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeleteProject(Guid projectId, CancellationToken cancellationToken)
     {
+        if (!User.IsAdmin())
+        {
+            await RequireOwnerAsync(projectId, cancellationToken);
+        }
         await _service.DeleteProject(projectId, cancellationToken);
         return NoContent();
+    }
+
+    private async Task RequireOwnerAsync(Guid projectId, CancellationToken cancellationToken)
+    {
+        var project = await _service.GetProjectById(projectId, cancellationToken);
+        if (project.SupervisorId != User.GetRequiredUserId())
+        {
+            throw ServiceException.Forbidden("ProjectOwnership", "You can only change your own projects.");
+        }
     }
 
     private async Task<bool> ValidateSupervisorAsync(Guid? id, CancellationToken cancellationToken)

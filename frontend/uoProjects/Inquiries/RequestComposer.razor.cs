@@ -18,7 +18,6 @@ public partial class RequestComposer
     [Inject] private NotificationService Notifications { get; set; } = default!;
 
     [Parameter] public Guid? ProjectId { get; set; }
-    [Parameter] public Guid? SupervisorId { get; set; }
     [Parameter] public Inquiry? Existing { get; set; }
     [Parameter, EditorRequired] public SignedInUser User { get; set; } = default!;
     private Project? project;
@@ -35,7 +34,7 @@ public partial class RequestComposer
     private string StorageKey => $"inquiry-request:{User.Id}:{TargetProject}:{TargetSupervisor}";
     private bool initialized;
     private Guid? TargetProject => Existing?.ProjectId ?? ProjectId;
-    private Guid? TargetSupervisor => TargetProject is null ? Existing?.SupervisorId ?? SupervisorId : null;
+    private Guid? TargetSupervisor => TargetProject is null ? Existing?.SupervisorId : null;
     private string BackHref => TargetProject is { } id ? $"projects/{id}" : $"supervisors/{TargetSupervisor}";
     private bool IsUnchanged => saved is not null && message.Trim() == (saved.Message ?? "") &&
         PartnerEmails.Order(StringComparer.OrdinalIgnoreCase)
@@ -46,7 +45,7 @@ public partial class RequestComposer
     {
         if (CanConfirm) await JS.InvokeVoidAsync("requestOutlook.watchConfirmation", ConfirmationId);
     }
-    private bool Eligible => supervisor?.AcceptingInquiries == true && (project is null || project.Status == ProjectStatus.Available);
+    private bool Eligible => supervisor?.AcceptingInquiries == true && (project is null || project is { Status: ProjectStatus.Available, Taken: false });
     protected override async Task OnParametersSetAsync()
     {
         if (initialized) return;
@@ -102,6 +101,13 @@ public partial class RequestComposer
             }
             var opened = await JS.InvokeAsync<bool>("requestOutlook.navigate", handle, OutlookLink.Build(saved, User.Id, Nav.BaseUri), StorageKey);
             var path = $"student-home/requests/{saved.Id}";
+            if (opened && await Inquiries.MarkSentAsync(saved.Id) is { } sent)
+            {
+                saved = sent;
+                await JS.InvokeVoidAsync("requestOutlook.clearRequestKey", StorageKey);
+                Nav.NavigateTo(path, replace: true);
+                return;
+            }
             if (Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0] != path) Nav.NavigateTo(path, replace: true);
             if (!opened) Notifications.Error("Your browser blocked the Outlook tab. Use the email fields below.");
         }
@@ -115,11 +121,6 @@ public partial class RequestComposer
     {
         if (uploading || (IsDirty && !busy && !await JS.InvokeAsync<bool>("confirm", "Leave this page and discard your unsaved request changes?")))
             context.PreventNavigation();
-    }
-    private async Task NotYet()
-    {
-        await JS.InvokeVoidAsync("requestOutlook.clearConfirmation");
-        Nav.NavigateTo("student-home");
     }
     private async Task ConfirmAsync()
     {
