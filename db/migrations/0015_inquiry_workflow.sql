@@ -189,6 +189,7 @@ begin
     if (old.status = 'sent' and new.status = 'offered') or new.status = 'closed' then return new; end if;
   elsif public.is_inquiry_member(new.id) then
     if (old.status = 'draft' and new.status = 'sent')
+      or (old.status in ('sent', 'offered') and new.status = 'closed' and old.student_id = auth.uid() and accepted = 0)
       or (old.status = 'offered' and pending = 0 and new.status = case when accepted > 0 then 'matched'::public.inquiry_status else 'closed'::public.inquiry_status end)
       then return new; end if;
   end if;

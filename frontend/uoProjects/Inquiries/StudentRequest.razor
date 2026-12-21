@@ -97,6 +97,12 @@ else
                     <MudButton Class="btn btn-secondary btn-sm" Variant="Variant.Outlined" OnClick="ReopenAsync" Disabled="busy">I didn't send it, reopen Outlook</MudButton>
                 </Panel>
             }
+            @if (CanWithdraw)
+            {
+                <Panel Title="Withdraw" Description="Close this request. The supervisor will no longer see it or your files.">
+                    <MudButton Variant="Variant.Outlined" DropShadow="false" Class="btn btn-secondary btn-sm" OnClick="WithdrawAsync" Disabled="busy">Withdraw request</MudButton>
+                </Panel>
+            }
             @if (inquiry.Status == InquiryStatus.Offered && Mine?.Response == InquiryResponse.Pending)
             {
                 <Panel Title="You have an offer" Description="Accept to join the project. Declining removes you from this request.">
@@ -233,6 +239,18 @@ else
         {
             await LoadAsync();
         }
+    });
+
+    private bool CanWithdraw => IsCreator && inquiry?.Status is InquiryStatus.Sent or InquiryStatus.Offered
+        && !Members.Any(m => m.Response == InquiryResponse.Accepted);
+
+    private Task WithdrawAsync() => Run(async () =>
+    {
+        var id = inquiry!.Id;
+        if (await Dialogs.ConfirmAsync("Withdraw this request?", "The supervisor will no longer see it or your files. This cannot be undone.",
+                confirmText: "Withdraw") != true) return;
+        if (disposed || InquiryId != id) return;
+        if (await Inquiries.CloseAsync(id) is { } closed && !disposed && InquiryId == id) inquiry = closed;
     });
 
     private Task LeaveAsync() => Run(async () =>
