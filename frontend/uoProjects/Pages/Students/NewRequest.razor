@@ -4,11 +4,10 @@
 <PageTitle>New request · uoProjects</PageTitle>
 <RoleGate Role="student" Context="user">
     <SiteShell Current="home">
-        <RequestComposer @key="@((user.Id, ProjectId, SupervisorId))" ProjectId="ProjectId" SupervisorId="SupervisorId" User="user" />
+        <RequestComposer @key="@((user.Id, ProjectId))" ProjectId="ProjectId" User="user" />
     </SiteShell>
 </RoleGate>
 
 @code {
     [SupplyParameterFromQuery] public Guid? ProjectId { get; set; }
-    [SupplyParameterFromQuery] public Guid? SupervisorId { get; set; }
 }

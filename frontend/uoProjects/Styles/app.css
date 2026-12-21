@@ -558,7 +558,7 @@
 }
 
 .side-link {
-  @apply -mx-2 flex min-h-11 items-center justify-center gap-2 px-2 text-sm font-semibold text-text-secondary transition-colors duration-150 hover:bg-surface-hover hover:text-text min-[700px]:-mx-6 min-[700px]:justify-start min-[700px]:px-9;
+  @apply -mx-2 flex min-h-11 items-center justify-center gap-2 px-2 text-sm font-semibold max-[699px]:mx-0 max-[699px]:min-h-14 max-[699px]:flex-1 max-[699px]:px-1 text-text-secondary transition-colors duration-150 hover:bg-surface-hover hover:text-text min-[700px]:-mx-6 min-[700px]:justify-start min-[700px]:px-9;
 }
 .side-link[aria-current="page"] {
   @apply bg-primary text-white hover:bg-primary-hover;

@@ -3,37 +3,33 @@
 @inject ProjectsService Projects
 
 <div class="mt-8">
-    <Panel Title="Received">
+    <Panel Title="Inbox" Flush>
         @if (inquiries is null)
         {
             <LoadingState />
         }
         else
         {
-            <DataTable Items="inquiries" PageSize="10" ExportName="inquiries" SortedBy="Created" Empty="No inquiries yet.">
-                <DataColumn Title="Project" SortBy="i => TitleOf(i)">
-                    <a class="font-semibold hover:text-focus hover:underline" href="@($"supervisor-home/inquiries/{context.Id}")">@TitleOf(context)</a>
+            <DataTable Items="inquiries" PageSize="15" ExportName="inquiries" SortedBy="Received" Empty="No inquiries yet.">
+                <DataColumn Title="Students" SortBy="i => Display.Students(i)" Class="min-w-48">
+                    <a class="font-semibold hover:text-focus hover:underline @(Display.Unavailable(context) ? "text-text-faint line-through" : null)" title="@string.Join(", ", StudentNames(context))" href="@($"supervisor-home/inquiries/{context.Id}")">@Display.Students(context)</a>
                 </DataColumn>
-                <DataColumn Title="Students" SortBy="@(i => string.Join(", ", StudentNames(i)))" Class="whitespace-normal">
-                    @if (context.Members?.Count > 0)
+                <DataColumn Title="Project" SortBy="i => TitleOf(i)" Class="min-w-56 max-w-80 whitespace-normal">@TitleOf(context)</DataColumn>
+                <DataColumn Title="Message" Class="min-w-64 max-w-96 whitespace-normal" Export="i => i.Message">
+                    <span class="line-clamp-2 text-text-secondary">@(context.Message ?? "No message.")</span>
+                </DataColumn>
+                <DataColumn Title="Status" SortBy="i => i.Status" Export="i => Display.Inquiry(i.Status).Label">
+                    @if (Display.Unavailable(context))
                     {
-                        <ul class="space-y-1">
-                            @foreach (var name in StudentNames(context))
-                            {
-                                <li>@name</li>
-                            }
-                        </ul>
+                        <span class="text-sm text-text-faint" title="Every student has accepted another project or declined">Unavailable</span>
                     }
                     else
                     {
-                        <span class="text-text-secondary">No students attached</span>
+                        <StatusPill Status="@Display.Inquiry(context.Status)" />
                     }
                 </DataColumn>
-                <DataColumn Title="Status" SortBy="i => i.Status" Export="i => Display.Inquiry(i.Status).Label">
-                    <StatusPill Status="@Display.Inquiry(context.Status)" />
-                </DataColumn>
-                <DataColumn Title="Created" SortBy="i => i.CreatedAt" DescendingFirst>
-                    <span class="text-text-secondary">@Display.Ago(context.CreatedAt)</span>
+                <DataColumn Title="Received" SortBy="i => ReceivedAt(i)" DescendingFirst>
+                    <span class="text-text-secondary">@Display.Ago(ReceivedAt(context))</span>
                 </DataColumn>
             </DataTable>
         }
@@ -49,8 +45,10 @@
     protected override async Task OnInitializedAsync()
     {
         titles = (await Projects.GetProjectsAsync() ?? []).ToDictionary(p => p.Id, p => p.Title);
-        inquiries = await Inquiries.ListForSupervisorAsync(User.Id) ?? [];
+        inquiries = (await Inquiries.ListForSupervisorAsync(User.Id) ?? []).OrderByDescending(ReceivedAt).ToList();
     }
+
+    private static DateTime ReceivedAt(Inquiry inquiry) => inquiry.SentAt ?? inquiry.CreatedAt;
 
     private string TitleOf(Inquiry inquiry) =>
         inquiry.ProjectId is { } id && titles.TryGetValue(id, out var title) ? title : "General inquiry";

@@ -58,7 +58,6 @@ internal static class DevelopmentData
                 UserId = Guid.Parse("11111111-1111-1111-1111-111111111114"),
                 DisplayName = "Dr. Noah Williams",
                 ContactEmail = "noah.williams@example.test"
-                // A profile with no projects, inquiries, or interests.
             }
         };
 
@@ -86,7 +85,6 @@ internal static class DevelopmentData
             {
                 UserId = Guid.Parse("22222222-2222-2222-2222-222222222225"),
                 DisplayName = "Sofia Garcia"
-                // Empty interests, inquiries, and saved projects.
             },
             new Student
             {
@@ -162,7 +160,6 @@ internal static class DevelopmentData
                 Title = "Exploratory Security Research",
                 Description = "Define an independent security research question with the supervisor.",
                 Status = ProjectStatus.Available
-                // No topic tags, inquiries, saved relationships, or external URL.
             }
         };
 
@@ -215,7 +212,6 @@ internal static class DevelopmentData
                 Id = Guid.Parse("55555555-5555-5555-5555-555555555556"),
                 Status = InquiryStatus.Sent,
                 Student = students[2], Supervisor = supervisors[1]
-                // A general inquiry with a null project and message.
             },
             new Inquiry
             {
@@ -269,7 +265,6 @@ internal static class DevelopmentData
             .Concat(supervisors.Select(supervisor => new UserAccount { Id = supervisor.UserId, Email = supervisor.ContactEmail }))
             .ToList();
 
-        // Saving a project is independent of sending an inquiry.
         students[0].SavedProjects = [projects[0], projects[3], projects[4]];
         students[1].SavedProjects = [projects[3], projects[4], projects[6]];
         students[2].SavedProjects = [projects[6], projects[7]];

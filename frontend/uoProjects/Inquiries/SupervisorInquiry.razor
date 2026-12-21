@@ -33,9 +33,23 @@ else
                 <ProfileFiles InquiryId="inquiry.Id" Status="inquiry.Status" Members="@(inquiry.Members ?? [])" Attachments="@(inquiry.Attachments ?? [])" />
             </Panel>
         </div>
+        <div class="space-y-4">
+        @if (inquiry.Status == InquiryStatus.Matched)
+        {
+            <Panel Title="Accepted" Description="@MatchedDescription" Class="border-2 border-stage-4">
+                <ul class="space-y-1">
+                    @foreach (var member in (inquiry.Members ?? []).Where(m => m.Response == InquiryResponse.Accepted))
+                    {
+                        <li><span class="font-semibold">@(member.DisplayName ?? "Student")</span> <span class="text-sm text-text-secondary">@member.Email</span></li>
+                    }
+                </ul>
+            </Panel>
+        }
+        @if (inquiry.Status is InquiryStatus.Sent or InquiryStatus.Offered)
+        {
         <Panel Title="Decision" Description="@Hint">
             <div class="flex flex-wrap gap-3">
-                @if (inquiry.Status == InquiryStatus.Sent)
+                @if (inquiry.Status == InquiryStatus.Sent && !Display.Unavailable(inquiry))
                 {
                     <MudButton Variant="Variant.Filled" DropShadow="false" Class="btn btn-sm" OnClick="OfferAsync" Disabled="busy">Offer a match</MudButton>
                 }
@@ -45,6 +59,8 @@ else
                 }
             </div>
         </Panel>
+        }
+        </div>
     </div>
 }
 
@@ -59,14 +75,19 @@ else
     private bool loaded;
     private bool busy;
 
-    private string Hint => inquiry?.Status switch
+    private string Hint => inquiry is not null && Display.Unavailable(inquiry)
+        ? "None of these students can accept: each has accepted another project or declined. You can close this inquiry."
+        : inquiry?.Status switch
     {
         InquiryStatus.Draft => "The students haven't confirmed sending this yet. You can offer once they have.",
         InquiryStatus.Sent => "Offer a match, and each student confirms or declines.",
         InquiryStatus.Offered => "Waiting for the students to answer your offer.",
-        InquiryStatus.Matched => "The students who accepted are matched to this project.",
+        InquiryStatus.Matched => "The students who accepted are on this project.",
         _ => "This inquiry is closed."
     };
+
+    private string MatchedDescription =>
+        $"Accepted by {(inquiry!.Members ?? []).Count(m => m.Response == InquiryResponse.Accepted)} student(s). Contact them to take it from here.";
 
     protected override Task OnParametersSetAsync()
     {

@@ -18,7 +18,6 @@ public partial class RequestComposer : IDisposable
     [Inject] private NotificationService Notifications { get; set; } = default!;
 
     [Parameter] public Guid? ProjectId { get; set; }
-    [Parameter] public Guid? SupervisorId { get; set; }
     [Parameter] public Inquiry? Existing { get; set; }
     [Parameter, EditorRequired] public SignedInUser User { get; set; } = default!;
     private Project? project;
@@ -38,7 +37,7 @@ public partial class RequestComposer : IDisposable
     private bool disposed;
     private int version;
     private Guid? TargetProject => Existing?.ProjectId ?? ProjectId;
-    private Guid? TargetSupervisor => TargetProject is null ? Existing?.SupervisorId ?? SupervisorId : null;
+    private Guid? TargetSupervisor => TargetProject is null ? Existing?.SupervisorId : null;
     private string BackHref => TargetProject is { } id ? $"projects/{id}" : $"supervisors/{TargetSupervisor}";
     private bool IsUnchanged => saved is not null && message.Trim() == (saved.Message ?? "") &&
         PartnerEmails.Order(StringComparer.OrdinalIgnoreCase)
@@ -52,10 +51,10 @@ public partial class RequestComposer : IDisposable
             await JS.InvokeVoidAsync("requestOutlook.watchConfirmation", ConfirmationId);
         }
     }
-    private bool Eligible => supervisor?.AcceptingInquiries == true && (project is null || project.Status == ProjectStatus.Available);
+    private bool Eligible => supervisor?.AcceptingInquiries == true && (project is null || project is { Status: ProjectStatus.Available, Taken: false });
     protected override async Task OnParametersSetAsync()
     {
-        var next = (User.Id, Existing?.Id, ProjectId, SupervisorId);
+        var next = (User.Id, Existing?.Id, ProjectId, TargetSupervisor);
         if (identity == next)
         {
             return;
@@ -162,6 +161,16 @@ public partial class RequestComposer : IDisposable
             }
             var opened = await JS.InvokeAsync<bool>("requestOutlook.navigate", handle, OutlookLink.Build(saved, User.Id, Nav.BaseUri), StorageKey);
             var path = $"student-home/requests/{saved.Id}";
+            if (disposed || current != version) return;
+            if (opened && await Inquiries.MarkSentAsync(result.Id) is { } sent)
+            {
+                if (disposed || current != version) return;
+                saved = sent;
+                await JS.InvokeVoidAsync("requestOutlook.clearRequestKey", storageKey);
+                if (!disposed && current == version) Nav.NavigateTo(path, replace: true);
+                return;
+            }
+            if (disposed || current != version) return;
             if (Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0] != path)
             {
                 Nav.NavigateTo(path, replace: true);
@@ -184,11 +193,6 @@ public partial class RequestComposer : IDisposable
         {
             context.PreventNavigation();
         }
-    }
-    private async Task NotYet()
-    {
-        await JS.InvokeVoidAsync("requestOutlook.clearConfirmation");
-        Nav.NavigateTo("student-home");
     }
     private async Task ConfirmAsync()
     {

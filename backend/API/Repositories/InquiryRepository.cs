@@ -118,6 +118,15 @@ public class InquiryRepository(ApplicationDbContext db) : IInquiryRepository
         return await _db.StudentCommitments.AnyAsync(c => c.StudentId == studentId, cancellationToken);
     }
 
+    public async Task<Guid[]> GetCommittedStudentIds(IReadOnlyCollection<Guid> studentIds, CancellationToken cancellationToken = default)
+    {
+        if (studentIds.Count == 0) return [];
+        var ids = studentIds.ToArray();
+        if (_db.Database.IsNpgsql())
+            return [.. await _db.Database.SqlQuery<Guid>($"select s as \"Value\" from unnest({ids}) as s where public.student_is_committed(s)").ToListAsync(cancellationToken)];
+        return await _db.StudentCommitments.Where(c => ids.Contains(c.StudentId)).Select(c => c.StudentId).Distinct().ToArrayAsync(cancellationToken);
+    }
+
     public async Task<Inquiry> MarkSent(Guid inquiryId, Guid studentId, CancellationToken cancellationToken = default)
     {
         if (_db.Database.IsNpgsql())
@@ -289,7 +298,6 @@ public class InquiryRepository(ApplicationDbContext db) : IInquiryRepository
     {
         try
         {
-            // Returns Forbidden if the database blocks this user from changing the inquiry.
             await _db.SaveChangesOrForbiddenAsync(nameof(SaveInquiry), cancellationToken);
         }
         catch (Exception exception) when (exception is not RepositoryException)
@@ -394,7 +402,6 @@ public class InquiryRepository(ApplicationDbContext db) : IInquiryRepository
             _db.InquiryAttachments.RemoveRange(attachments);
         }
         _db.InquiryMembers.Remove(member);
-        // Returns Forbidden if the database blocks this user from removing the member.
         await _db.SaveChangesOrForbiddenAsync(nameof(RemoveMember), cancellationToken);
     }
 
@@ -415,7 +422,7 @@ public class InquiryRepository(ApplicationDbContext db) : IInquiryRepository
 
     private IQueryable<Inquiry> InquiryQuery()
     {
-        return _db.Inquiries.AsNoTracking().Include(inquiry => inquiry.Members).OrderByDescending(inquiry => inquiry.CreatedAt).ThenBy(inquiry => inquiry.Id);
+        return _db.Inquiries.AsNoTracking().Include(inquiry => inquiry.Members).ThenInclude(member => member.Student).OrderByDescending(inquiry => inquiry.CreatedAt).ThenBy(inquiry => inquiry.Id);
     }
 
     private IQueryable<Inquiry> InquiryWithRelations()

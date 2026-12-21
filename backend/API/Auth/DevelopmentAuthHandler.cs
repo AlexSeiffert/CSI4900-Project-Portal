@@ -18,10 +18,8 @@ public class DevelopmentAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions>
     public const string UserIdHeader = "X-Dev-User-Id";
     public const string UserRoleHeader = "X-Dev-User-Role";
 
-    // Runs on each request. Builds a user from the headers if the id is valid.
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        // No valid id in the header: do nothing, so the request is treated as not logged in.
         if (!Guid.TryParse(Request.Headers[UserIdHeader], out var id))
         {
             return Task.FromResult(AuthenticateResult.NoResult());

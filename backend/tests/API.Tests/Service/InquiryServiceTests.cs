@@ -346,6 +346,19 @@ public class InquiryServiceTests
     }
 
     [Fact]
+    public async Task GetInquiriesBySupervisorId_ShowsCommittedPendingMembersAsIneligible()
+    {
+        var inquiry = Stored(InquiryStatus.Sent, (Creator, InquiryResponse.Pending), (Friend, InquiryResponse.Pending));
+        _repository.Setup(r => r.GetInquiriesBySupervisorId(SupervisorId, It.IsAny<CancellationToken>())).ReturnsAsync([inquiry]);
+        _repository.Setup(r => r.GetCommittedStudentIds(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>())).ReturnsAsync([Creator]);
+
+        var result = Assert.Single(await CreateService().GetInquiriesBySupervisorId(SupervisorId));
+
+        Assert.Equal(InquiryResponse.Ineligible, result.Members.Single(m => m.StudentId == Creator).Response);
+        Assert.Equal(InquiryResponse.Pending, result.Members.Single(m => m.StudentId == Friend).Response);
+    }
+
+    [Fact]
     public async Task MarkSent_AMemberMovesADraftToSent()
     {
         var inquiry = Stored(InquiryStatus.Draft, (Creator, InquiryResponse.Pending), (Friend, InquiryResponse.Pending));
@@ -533,6 +546,18 @@ public class InquiryServiceTests
         { RequestKey = Guid.NewGuid(),
             StudentId = Creator, ProjectId = both ? Guid.NewGuid() : null, SupervisorId = both ? SupervisorId : null
         }));
+        _repository.Verify(r => r.CreateInquiry(It.IsAny<Inquiry>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateInquiry_RejectsAProjectAStudentAlreadyAccepted()
+    {
+        var project = new Project { Id = Guid.NewGuid(), SupervisorId = SupervisorId, Status = ProjectStatus.Available };
+        _projects.Setup(r => r.GetProjectForInquiry(project.Id, It.IsAny<CancellationToken>())).ReturnsAsync(project);
+        _projects.Setup(r => r.GetTakenProjectIds(It.IsAny<CancellationToken>())).ReturnsAsync([project.Id]);
+
+        await Assert.ThrowsAsync<ServiceException>(() => CreateService().CreateInquiry(new CreateInquiry { RequestKey = Guid.NewGuid(), StudentId = Creator, ProjectId = project.Id }));
+
         _repository.Verify(r => r.CreateInquiry(It.IsAny<Inquiry>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 

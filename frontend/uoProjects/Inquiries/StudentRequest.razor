@@ -24,8 +24,9 @@ else if (inquiry.Status == InquiryStatus.Draft && inquiry.StudentId == User.Id)
 }
 else
 {
-    <RecordHeader Title="@(inquiry.Project?.Title ?? "General inquiry")" BackHref="student-home" BackLabel="My requests">
-        <StatusPill Status="@Display.Inquiry(inquiry.Status)" />
+    <RecordHeader Title="@(inquiry.Project?.Title ?? "General inquiry")" BackHref="student-home" BackLabel="My Inquiries">
+        @if (Gone) { <span class="text-text-faint">Unavailable</span> }
+        else { <StatusPill Status="@Display.Inquiry(inquiry.Status)" /> }
         @if (inquiry.Supervisor is { } supervisor)
         {
             <span>To @supervisor.DisplayName &lt;@supervisor.ContactEmail&gt;</span>
@@ -64,28 +65,37 @@ else
         </div>
 
         <div class="space-y-4">
-            @if (inquiry.Status == InquiryStatus.Draft)
+            @if (Mine?.Response == InquiryResponse.Accepted)
             {
-                <Panel Title="Send" Description="Opens Outlook with the supervisor, your friends in CC, and a link to this request.">
-                    @if (asking)
+                <Panel Title="Accepted" Class="border-2 border-stage-4"
+                       Description="@($"You accepted {(inquiry.Project?.Title ?? "this project")}. Acceptance is permanent.")">
+                    @if (inquiry.Supervisor is { } matchedSupervisor)
                     {
-                        <section id="@ConfirmationId" tabindex="-1" aria-labelledby="@($"{ConfirmationId}-heading")" class="scroll-mt-6">
-                            <h2 id="@($"{ConfirmationId}-heading")" class="mb-3 font-semibold">Did you send it?</h2>
-                            <div class="flex gap-3">
-                                <MudButton Variant="Variant.Filled" DropShadow="false" Class="btn btn-sm" OnClick="MarkSentAsync" Disabled="busy">Yes, I sent it</MudButton>
-                                <MudButton Variant="Variant.Outlined" DropShadow="false" Class="btn btn-secondary btn-sm" OnClick="NotYetAsync">Not yet</MudButton>
-                            </div>
-                        </section>
+                        <p class="mb-4">Next step: contact <span class="font-semibold">@matchedSupervisor.DisplayName</span> at @matchedSupervisor.ContactEmail.</p>
+                        <MudButton Href="@OutlookLink.Contact(matchedSupervisor.ContactEmail)" Target="_blank" Class="btn btn-sm">Email supervisor</MudButton>
                     }
-                    else
+                    @if (Members.Count(m => m.Response == InquiryResponse.Pending) is var waiting and > 0)
                     {
-                        <MudButton Class="btn" OnClick="OpenOutlookAsync" Disabled="busy">Send with Outlook</MudButton>
+                        <p class="mt-4 text-sm text-text-secondary">Waiting for @waiting partner@(waiting == 1 ? "" : "s") to answer.</p>
                     }
                 </Panel>
             }
-            @if (Mine?.Response == InquiryResponse.Ineligible)
+            else if (Gone)
             {
-                <p role="status">You have permanently accepted another project and cannot accept this offer.</p>
+                <Panel Title="No longer available" Description="You accepted another project, so this request can no longer be accepted. It stays here for your records." />
+            }
+            @if (inquiry.Status == InquiryStatus.Draft && !Gone)
+            {
+                <Panel Title="Send" Description="Opens Outlook with the supervisor, your friends in CC, and a link to this request.">
+                    <p class="mb-4 text-sm text-text-secondary">Sending shares your profile résumé and transcript with the supervisor.</p>
+                    <MudButton Class="btn" OnClick="SendAsync" Disabled="busy">Send with Outlook</MudButton>
+                </Panel>
+            }
+            else if (inquiry.Status == InquiryStatus.Sent && IsCreator && !Gone)
+            {
+                <Panel Title="Sent" Description="The supervisor can see this request in their portal inbox. We assume the email went out.">
+                    <MudButton Class="btn btn-secondary btn-sm" Variant="Variant.Outlined" OnClick="ReopenAsync" Disabled="busy">I didn't send it, reopen Outlook</MudButton>
+                </Panel>
             }
             @if (inquiry.Status == InquiryStatus.Offered && Mine?.Response == InquiryResponse.Pending)
             {
@@ -99,7 +109,7 @@ else
 
             <Panel Title="Files" Description="Your profile files are shared privately with the supervisor. Partners cannot view each other's files.">
                 <ProfileFiles InquiryId="inquiry.Id" Status="inquiry.Status" Members="Members" Attachments="@(inquiry.Attachments ?? [])" />
-                <a class="text-focus hover:underline" href="user">Manage your profile files</a>
+                <a class="mt-4 inline-block font-semibold hover:text-focus hover:underline" href="user">Manage your profile files</a>
             </Panel>
         </div>
     </div>
@@ -117,39 +127,38 @@ else
     private bool disposed;
     private bool loaded;
     private bool busy;
-    private bool asking;
     private int maxMembers = AppSettings.DefaultGroupSize;
     private string friendEmail = "";
-    private string ConfirmationId => $"send-confirmation-{InquiryId}";
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    private async Task<bool> OpenOutlookAsync()
     {
-        if (asking) await JS.InvokeVoidAsync("requestOutlook.watchConfirmation", ConfirmationId);
-    }
-
-    private async Task OpenOutlookAsync()
-    {
-        asking = true;
         try
         {
             var handle = await JS.InvokeAsync<string?>("requestOutlook.open", "outlook");
-            if (!await JS.InvokeAsync<bool>("requestOutlook.navigate", handle, OutlookLink.Build(inquiry!, User.Id, Nav.BaseUri)))
-                Notifications.Error("Your browser blocked the Outlook tab. Allow pop-ups for this site and try again.");
+            if (await JS.InvokeAsync<bool>("requestOutlook.navigate", handle, OutlookLink.Build(inquiry!, User.Id, Nav.BaseUri))) return true;
+            Notifications.Error("Your browser blocked the Outlook tab. Allow pop-ups for this site and try again.");
         }
         catch (JSException)
         {
             Notifications.Error("Outlook could not be opened. Please try again.");
         }
+        return false;
     }
 
-    private async Task NotYetAsync()
+    private Task SendAsync() => Run(async () =>
     {
-        asking = false;
-        await JS.InvokeVoidAsync("requestOutlook.clearConfirmation");
-    }
+        var id = inquiry!.Id;
+        if (await OpenOutlookAsync() && !disposed && InquiryId == id
+            && await Inquiries.MarkSentAsync(id) is { } updated && !disposed && InquiryId == id)
+            inquiry = updated;
+    });
+
+    private Task ReopenAsync() => Run(() => OpenOutlookAsync());
 
     private IReadOnlyList<InquiryMember> Members => inquiry?.Members ?? [];
     private InquiryMember? Mine => Members.FirstOrDefault(m => m.StudentId == User.Id);
+    private bool Gone => inquiry is not null && Display.Unavailable(inquiry, User.Id, committed);
+    private bool committed;
     private bool IsCreator => inquiry?.StudentId == User.Id;
     private bool CanEditMembers => IsCreator && inquiry?.Status == InquiryStatus.Draft;
 
@@ -171,13 +180,14 @@ else
         var id = InquiryId;
         inquiry = null;
         loaded = false;
-        asking = false;
         try
         {
             var settings = Settings.GetAsync(token);
             var result = await Inquiries.GetAsync(id, token);
+            var requests = await Inquiries.ListForStudentAsync(User.Id, token);
             var groupSize = (await settings)?.MaxGroupSize ?? maxMembers;
             if (disposed || version != loadVersion || id != InquiryId) return;
+            committed = (requests ?? []).Any(i => Display.Accepted(i, User.Id));
             inquiry = result;
             maxMembers = groupSize;
             loaded = true;
@@ -233,16 +243,6 @@ else
         }
     });
 
-    private Task MarkSentAsync() => Run(async () =>
-    {
-        if (await Inquiries.MarkSentAsync(InquiryId) is { } updated && !disposed && updated.Id == InquiryId)
-        {
-            inquiry = updated;
-            asking = false;
-            await JS.InvokeVoidAsync("requestOutlook.clearConfirmation");
-        }
-    });
-
     private async Task AcceptAsync()
     {
         if (inquiry?.Id != InquiryId || busy || disposed) return;
@@ -264,6 +264,7 @@ else
             if (await Inquiries.RespondAsync(id, true) is not null && !disposed && InquiryId == id)
             {
                 await LoadAsync();
+                Notifications.Success("Accepted! Contact your supervisor to take the next step.");
             }
         });
     }

@@ -29,6 +29,43 @@ public class PortalReadServiceTests
     }
 
     [Fact]
+    public async Task CataloguePinsStudentBookmarksBeforePagingForEverySort()
+    {
+        await using var fixture = await RepositoryTestContext.CreateAsync();
+        await new SavedProjectRepository(fixture.Db).SaveProject(fixture.Student.UserId, fixture.Project.Id);
+        var reads = new PortalReadService(fixture.Db);
+        foreach (var sort in new[] { "Project", "Supervisor", "Status" })
+        {
+            foreach (var descending in new[] { false, true })
+            {
+                var page = await reads.Catalogue(new() { PageSize = 1, Sort = sort, Descending = descending }, default, fixture.Student.UserId);
+                var row = Assert.Single(page.Items);
+                Assert.Equal(fixture.Project.Id, row.Project.Id);
+                Assert.True(row.Saved);
+            }
+        }
+        var otherStudent = await reads.Catalogue(new() { PageSize = 1 }, default, fixture.OtherStudent.UserId);
+        Assert.False(Assert.Single(otherStudent.Items).Saved);
+    }
+
+    [Fact]
+    public async Task CatalogueDistinguishesTakenFromAvailableWithoutChangingListingStatus()
+    {
+        await using var fixture = await RepositoryTestContext.CreateAsync();
+        var member = await fixture.Db.InquiryMembers.SingleAsync(m => m.InquiryId == fixture.Inquiry.Id);
+        member.Response = InquiryResponse.Accepted;
+        await fixture.Db.SaveChangesAsync();
+        var reads = new PortalReadService(fixture.Db);
+        var taken = await reads.Catalogue(new() { Status = ProjectStatus.Available, Taken = true }, default);
+        var project = Assert.Single(taken.Items).Project;
+        Assert.Equal(fixture.Project.Id, project.Id);
+        Assert.Equal(ProjectStatus.Available, project.Status);
+        Assert.True(project.Taken);
+        var available = await reads.Catalogue(new() { Status = ProjectStatus.Available, Taken = false }, default);
+        Assert.Empty(available.Items);
+    }
+
+    [Fact]
     public async Task StudentAndSupervisorPagesReturnGlobalCountsAndAggregates()
     {
         await using var fixture = await RepositoryTestContext.CreateAsync();

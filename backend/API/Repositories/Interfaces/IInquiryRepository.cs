@@ -69,6 +69,15 @@ public interface IInquiryRepository
     /// <returns><see langword="true"/> if the student has a commitment, including after inquiry closure; otherwise, <see langword="false"/>.</returns>
     /// <exception cref="System.OperationCanceledException">The operation is cancelled.</exception>
     Task<bool> IsCommitted(Guid studentId, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Identifies the students in a group who have permanently accepted an inquiry.
+    /// </summary>
+    /// <param name="studentIds">The student account IDs to check.</param>
+    /// <param name="cancellationToken">The token used to cancel the operation.</param>
+    /// <returns>The requested student IDs that have a permanent commitment.</returns>
+    /// <exception cref="System.OperationCanceledException">The operation is cancelled.</exception>
+    Task<Guid[]> GetCommittedStudentIds(IReadOnlyCollection<Guid> studentIds, CancellationToken cancellationToken = default);
+
 
     /// <summary>
     /// Records the first sending confirmation without reopening a later inquiry state.

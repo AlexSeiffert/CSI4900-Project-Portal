@@ -37,7 +37,12 @@ public sealed class PortalReadService(ApplicationDbContext db)
     private static IOrderedQueryable<T> Order<T, TKey>(IQueryable<T> query, System.Linq.Expressions.Expression<Func<T, TKey>> key, bool descending) =>
         descending ? query.OrderByDescending(key) : query.OrderBy(key);
 
-    public async Task<D.CataloguePage> Catalogue(CatalogueQuery q, CancellationToken ct)
+    private IQueryable<Guid> TakenProjectIds() => db.Database.IsNpgsql()
+        ? db.Database.SqlQuery<Guid>($"select p as \"Value\" from public.taken_project_ids() as p")
+        : db.Inquiries.Where(i => i.ProjectId != null && i.Members.Any(m => m.Response == InquiryResponse.Accepted))
+            .Select(i => i.ProjectId!.Value).Distinct();
+
+    public async Task<D.CataloguePage> Catalogue(CatalogueQuery q, CancellationToken ct, Guid? studentId = null)
     {
         var projects = db.Projects.AsNoTracking();
         var topics = await db.Topics.AsNoTracking().Where(t => t.Projects.Any()).OrderBy(t => t.Name).ToListAsync(ct);
@@ -62,17 +67,32 @@ public sealed class PortalReadService(ApplicationDbContext db)
                 || p.Supervisor.DisplayName.ToLower().Contains(search) || p.Topics.Any(t => t.Name.ToLower().Contains(search)));
         }
 
+        var takenProjects = TakenProjectIds();
+        if (q.Taken is { } taken)
+        {
+            projects = projects.Where(p => takenProjects.Contains(p.Id) == taken);
+        }
+        var savedProjects = db.Students.Where(student => student.UserId == studentId).SelectMany(student => student.SavedProjects);
         var total = await projects.CountAsync(ct);
+        var pinned = projects.OrderByDescending(p => savedProjects.Any(saved => saved.Id == p.Id));
         var ordered = q.Sort switch
         {
-            "Supervisor" => Order(projects, p => p.Supervisor.DisplayName.ToLower(), q.Descending),
-            "Status" => Order(projects, p => p.Status, q.Descending),
-            "Project" => Order(projects, p => p.Title.ToLower(), q.Descending),
+            "Supervisor" => q.Descending ? pinned.ThenByDescending(p => p.Supervisor.DisplayName.ToLower()) : pinned.ThenBy(p => p.Supervisor.DisplayName.ToLower()),
+            "Status" => q.Descending ? pinned.ThenByDescending(p => p.Status) : pinned.ThenBy(p => p.Status),
+            "Project" => q.Descending ? pinned.ThenByDescending(p => p.Title.ToLower()) : pinned.ThenBy(p => p.Title.ToLower()),
             _ => throw ServiceException.Validation(nameof(Catalogue), "Choose a valid catalogue sort.")
         };
         var rows = await ordered.ThenBy(p => p.Id).Skip((q.Page - 1) * q.PageSize).Take(q.PageSize)
             .Include(p => p.Supervisor).Include(p => p.Topics).AsSplitQuery().ToListAsync(ct);
-        return new(rows.Select(p => new D.CatalogueRow(p.ToDtoWithTopics(), p.Supervisor.DisplayName)).ToList(), total, topics.Select(t => t.ToDto()).ToList());
+        var ids = rows.Select(p => p.Id).ToList();
+        var pageTaken = (await takenProjects.Where(id => ids.Contains(id)).ToListAsync(ct)).ToHashSet();
+        var pageSaved = (await savedProjects.Where(p => ids.Contains(p.Id)).Select(p => p.Id).ToListAsync(ct)).ToHashSet();
+        return new(rows.Select(p =>
+        {
+            var dto = p.ToDtoWithTopics();
+            dto.Taken = pageTaken.Contains(p.Id);
+            return new D.CatalogueRow(dto, p.Supervisor.DisplayName, pageSaved.Contains(p.Id));
+        }).ToList(), total, topics.Select(t => t.ToDto()).ToList());
     }
 
     public async Task<D.ReadPage<D.StudentRow>> Students(ReadQuery q, CancellationToken ct)
@@ -248,7 +268,9 @@ public sealed class PortalReadService(ApplicationDbContext db)
         {
             var project = await db.Projects.AsNoTracking().Include(p => p.Topics).Include(p => p.Supervisor).SingleOrDefaultAsync(p => p.Id == id, ct)
                 ?? throw ServiceException.NotFound(nameof(Record), "Project not found.");
-            return new(null, project.Supervisor.ToDto(), project.ToDtoWithTopics(), topics,
+            var dto = project.ToDtoWithTopics();
+            dto.Taken = await TakenProjectIds().ContainsAsync(project.Id, ct);
+            return new(null, project.Supervisor.ToDto(), dto, topics,
                 await db.Inquiries.CountAsync(i => i.ProjectId == id, ct),
                 await db.Set<Dictionary<string, object>>("student_saved_projects").CountAsync(s => EF.Property<Guid>(s, "project_id") == id, ct), null, null);
         }

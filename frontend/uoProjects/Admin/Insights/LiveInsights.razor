@@ -12,7 +12,7 @@ else
 {
     <section aria-labelledby="progress-heading">
         <div class="flex flex-wrap items-end justify-between gap-x-10 gap-y-2">
-            <h2 id="progress-heading" class="max-w-[22ch] text-balance text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">@summary.Matched of @summary.Students students have a match</h2>
+            <h2 id="progress-heading" class="max-w-[22ch] text-balance text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">@summary.Matched of @summary.Students students have accepted a project</h2>
             <p class="text-6xl font-semibold leading-none tracking-tighter tabular-nums sm:text-7xl">@InsightMath.Percent(summary.Matched, summary.Students)%</p>
         </div>
         <div class="mt-7"><ShareBar Segments="StudentStages" Large Empty="No students yet." /></div>
@@ -20,7 +20,7 @@ else
     <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard Label="No inquiry" Value="@summary.NotStarted.ToString()" Unit="@($"of {summary.Students} students")" Note="Haven't messaged a supervisor" LinkText="See students" Href="@($"{BasePath}/students?filter=not-started")" />
         <StatCard Label="Still open" Value="@summary.Stale.ToString()" Unit="inquiries" Note="Sent 7+ days ago, no outcome" LinkText="See supervisors" Href="@($"{BasePath}/supervisors?filter=stale")" />
-        <StatCard Label="Inquiry match rate" Value="@($"{InsightMath.Percent(summary.MatchedInquiries, summary.Inquiries)}%")" Note="Of inquiries sent" LinkText="See supervisors" Href="@($"{BasePath}/supervisors")" />
+        <StatCard Label="Inquiry acceptance rate" Value="@($"{InsightMath.Percent(summary.MatchedInquiries, summary.Inquiries)}%")" Note="Of inquiries sent" LinkText="See supervisors" Href="@($"{BasePath}/supervisors")" />
         <StatCard Label="Open projects" Value="@summary.OpenProjects.ToString()" Note="@($"{summary.Students - summary.Matched} students still need one")" LinkText="See projects" Href="@($"{BasePath}/projects?filter=Available")" />
     </div>
     <section class="mt-12" aria-label="Insights by area">
@@ -30,7 +30,7 @@ else
             else if (failedArea) { <ErrorState Message="Could not load insights." OnRetry="LoadAreaAsync" /> }
             else if (area == "inquiries" && inquiries is not null)
             {
-                <Panel Title="Where inquiries end up" Description="Every inquiry sent, and how many matched, closed without a match, or are still open.">
+                <Panel Title="Where inquiries end up" Description="Every inquiry sent, and how many accepted, closed, or are still open.">
                     <InquirySankey Total="inquiries.Total" Matched="inquiries.Matched" Closed="inquiries.Closed" Open="inquiries.Open" />
                 </Panel>
                 <Panel Title="Inquiries sent per week" Description="The last 8 weeks. Colours show each inquiry's status today." Class="mt-4"><EChart Kind="bars" Data="firstChart" Height="280" Label="Inquiries sent per week, split by current status." /></Panel>
@@ -63,7 +63,7 @@ else
             {
                 <div class="grid gap-4 lg:grid-cols-2">
                     <Panel Title="Inquiries by topic" Description="How many inquiries students sent about projects in each topic."><EChart Kind="bars" Data="firstChart" Height="topicHeight" Label="Number of inquiries about each topic." /></Panel>
-                    <Panel Title="Inquiry status by topic" Description="Inquiries about each topic, split into matched, closed without a match and still open.">
+                    <Panel Title="Inquiry status by topic" Description="Inquiries about each topic, split into accepted, closed and still open.">
                         @if (summary.Inquiries == 0) { <p class="text-text-secondary">No inquiries yet.</p> }
                         else { <EChart Kind="sankey" Data="secondChart" Height="topicHeight" Label="Inquiry outcomes by topic." /> }
                     </Panel>
@@ -88,7 +88,7 @@ else
     private string rateNote = "";
     private IReadOnlyList<ShareBar.Segment> StudentStages => summary is null ? [] :
         [new("No inquiries", summary.NotStarted, "var(--color-chart-neutral)"), new("Sent", summary.Sent, "var(--color-stage-1)"),
-         new("Closed, no match", summary.Closed, "var(--color-muted)", true), new("Matched", summary.Matched, "var(--color-stage-4)", true)];
+         new("Closed", summary.Closed, "var(--color-muted)", true), new("Accepted", summary.Matched, "var(--color-stage-4)", true)];
     protected override async Task OnInitializedAsync()
     {
         var initial = System.Web.HttpUtility.ParseQueryString(new Uri(Nav.Uri).Query)["area"];
@@ -158,8 +158,8 @@ else
                     firstChart = new { categories = ranked.Select(t => t.Name), horizontal = true,
                         series = new[] { new { name = "Inquiries", color = "mono-4", data = ranked.Select(t => new { value = t.Counts.Sum(c => c.Count), color = InsightMath.Shade(t.Counts.Sum(c => c.Count), most) }) } } };
                     var used = topics.Topics.Where(t => t.Counts.Sum(c => c.Count) > 0).ToList();
-                    var ends = new[] { (Name: "Matched", Statuses: new[] { InquiryStatus.Matched }, Color: "stage-4"),
-                        (Name: "Closed, no match", Statuses: new[] { InquiryStatus.Closed }, Color: "muted"),
+                    var ends = new[] { (Name: "Accepted", Statuses: new[] { InquiryStatus.Matched }, Color: "stage-4"),
+                        (Name: "Closed", Statuses: new[] { InquiryStatus.Closed }, Color: "muted"),
                         (Name: "Still open", Statuses: new[] { InquiryStatus.Sent, InquiryStatus.Offered }, Color: "stage-1") };
                     secondChart = new { labelRoom = 110, leftLabels = true,
                         nodes = used.Select(t => (object)new { name = t.Name, value = t.Counts.Sum(c => c.Count), depth = 0, color = "chart-neutral" })

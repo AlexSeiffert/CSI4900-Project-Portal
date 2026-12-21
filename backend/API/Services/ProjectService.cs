@@ -6,8 +6,6 @@ using API.Services.Interfaces;
 
 namespace API.Services;
 
-// Repository errors are not caught here: ApiExceptionHandler turns RepositoryException into the right status.
-// Request bodies are validated by [ApiController] before they reach a service.
 public class ProjectService(IProjectRepository repository) : IProjectService
 {
     private readonly IProjectRepository _repository = repository;
@@ -20,19 +18,19 @@ public class ProjectService(IProjectRepository repository) : IProjectService
     public async Task<IEnumerable<DTOs.Project>> GetProjects(CancellationToken cancellationToken = default)
     {
         var projects = await _repository.GetProjects(cancellationToken);
-        return projects.Select(project => project.ToDto()).ToList();
+        return await MarkTaken(projects.Select(project => project.ToDto()).ToList(), cancellationToken);
     }
 
     public async Task<IEnumerable<DTOs.Project>> GetProjectsWithTopics(CancellationToken cancellationToken = default)
     {
         var projects = await _repository.GetProjectsWithTopics(cancellationToken);
-        return projects.Select(project => project.ToDtoWithTopics()).ToList();
+        return await MarkTaken(projects.Select(project => project.ToDtoWithTopics()).ToList(), cancellationToken);
     }
 
     public async Task<IEnumerable<DTOs.Project>> GetProjectsBySupervisorId(Guid supervisorId, CancellationToken cancellationToken = default)
     {
         var projects = await _repository.GetProjectsBySupervisorId(supervisorId, cancellationToken);
-        return projects.Select(project => project.ToDto()).ToList();
+        return await MarkTaken(projects.Select(project => project.ToDto()).ToList(), cancellationToken);
     }
 
     public async Task<IEnumerable<DTOs.Project>> GetProjectsByTopicId(Guid topicId, CancellationToken cancellationToken = default)
@@ -51,7 +49,9 @@ public class ProjectService(IProjectRepository repository) : IProjectService
     {
         var project = await _repository.GetProjectById(projectId, cancellationToken)
             ?? throw ServiceException.NotFound(nameof(GetProjectById), $"Project '{projectId}' was not found.");
-        return project.ToDtoWithRelations();
+        var dto = project.ToDtoWithRelations();
+        await MarkTaken([dto], cancellationToken);
+        return dto;
     }
 
     public async Task<DTOs.Project> CreateProject(CreateProject request, CancellationToken cancellationToken = default)
@@ -94,5 +94,12 @@ public class ProjectService(IProjectRepository repository) : IProjectService
         {
             throw ServiceException.NotFound(nameof(DeleteProject), $"Project '{projectId}' was not found.");
         }
+    }
+
+    private async Task<List<DTOs.Project>> MarkTaken(List<DTOs.Project> projects, CancellationToken cancellationToken)
+    {
+        var taken = (await _repository.GetTakenProjectIds(cancellationToken)).ToHashSet();
+        foreach (var project in projects) project.Taken = taken.Contains(project.Id);
+        return projects;
     }
 }

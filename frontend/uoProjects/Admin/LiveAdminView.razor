@@ -40,7 +40,7 @@ else if (Current == "supervisors")
     private Guid? busy;
     private static string RateText(SupervisorRow row) => row.MatchRate is { } r ? $"{Math.Round(r * 100)}%" : "";
     private string InitialFilter => System.Web.HttpUtility.ParseQueryString(new Uri(Nav.Uri).Query)["filter"] ?? "all";
-    private static readonly IReadOnlyList<(string, string)> StudentFilters = [("all", "All"), ("not-started", "No inquiries"), ("sent", "Sent"), ("matched", "Matched"), ("closed", "Closed, no match")];
+    private static readonly IReadOnlyList<(string, string)> StudentFilters = [("all", "All"), ("not-started", "No inquiries"), ("sent", "Sent"), ("matched", "Accepted"), ("closed", "Closed")];
     private static readonly IReadOnlyList<(string, string)> SupervisorFilters = [("all", "All"), ("accepting", "Accepting"), ("paused", "Paused"), ("stale", "Open 7+ days")];
     private static readonly IReadOnlyList<EmailColumn<SupervisorRow>> Emails = [new("Email", s => s.ContactEmail)];
     private Task<ReadPage<StudentRow>?> ReadStudents(ReadRequest q, CancellationToken ct) => Reads.PageAsync<StudentRow>("students", q, ct);

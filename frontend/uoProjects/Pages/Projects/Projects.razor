@@ -3,7 +3,7 @@
 
 <PageTitle>Projects · uoProjects</PageTitle>
 <SiteShell Current="projects">
-    <PageHeader Title="Projects" Description="@(supervisorView ? "Browse listed projects and their supervisors." : "Find an honours project based on your interests.")" />
+    <PageHeader Title="Projects" />
     <div class="mt-8 space-y-4">
         <div role="group" aria-label="Search and filter projects" class="flex flex-wrap items-center gap-3">
             <SearchBox Query="@query" QueryChanged="SearchAsync" Placeholder="Search projects" />
@@ -29,13 +29,19 @@
             <div hidden="@(!loaded)">
             <Panel Title="Projects" Flush>
                 <DataTable Items="result.Items.Select(r => r.Project)" SortChanged="SortAsync" Exportable="false" SortedBy="Project" Empty="No projects found.">
+                    @if (studentId is not null)
+                    {
+                        <DataColumn Title="Saved" Class="w-12">
+                            <SaveButton On="Saved(context.Id)" Busy="@(saving == context.Id)" Label="@($"Save {context.Title}")" OnToggle="() => ToggleSavedAsync(context)" />
+                        </DataColumn>
+                    }
                     <DataColumn Title="Project" SortBy="p => p.Title">
-                        <a class="text-focus hover:underline" href="@($"projects/{context.Id}")">@context.Title</a>
+                        <a class="font-semibold hover:text-focus hover:underline" href="@($"projects/{context.Id}")">@context.Title</a>
                     </DataColumn>
                     <DataColumn Title="Supervisor" SortBy="p => SupervisorName(p)">
-                        <a class="text-focus hover:underline" href="@($"supervisors/{context.SupervisorId}")">@SupervisorName(context)</a>
+                        <a class="font-semibold hover:text-focus hover:underline" href="@($"supervisors/{context.SupervisorId}")">@SupervisorName(context)</a>
                     </DataColumn>
-                    <DataColumn Title="Status" SortBy="p => p.Status"><StatusPill Status="@Display.Project(context.Status)" /></DataColumn>
+                    <DataColumn Title="Status" SortBy="p => p.Status"><StatusPill Status="@Display.Project(context)" /></DataColumn>
                     <DataColumn Title="Topics" Class="whitespace-normal">
                         <div class="flex flex-col items-start gap-1.5">
                             @foreach (var topic in context.Topics ?? []) { <TopicChip Name="@topic.Name" /> }

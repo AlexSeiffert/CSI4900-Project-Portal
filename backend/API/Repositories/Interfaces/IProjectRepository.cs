@@ -60,6 +60,14 @@ public interface IProjectRepository
     /// <returns>The visible projects with the selected status.</returns>
     /// <exception cref="API.Exceptions.RepositoryException">The database operation fails or a database rule rejects the change.</exception>
     Task<List<Project>> GetProjectsByStatus(API.Models.ProjectStatus status, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Identifies projects with at least one accepted student membership.
+    /// </summary>
+    /// <param name="cancellationToken">The token used to cancel the operation.</param>
+    /// <returns>The IDs of taken projects, independently of their listing status.</returns>
+    /// <exception cref="API.Exceptions.RepositoryException">The database lookup fails.</exception>
+    Task<Guid[]> GetTakenProjectIds(CancellationToken cancellationToken = default);
+
 
     /// <summary>
     /// Retrieves the project and supervisor needed to validate an inquiry target.
@@ -109,7 +117,7 @@ public interface IProjectRepository
     Task<int> SetArchivedForAll(bool archived, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Deletes a project while preserving inquiries with their project link cleared.
+    /// Deletes a project together with its inquiries and their commitments.
     /// </summary>
     /// <param name="projectId">The project ID.</param>
     /// <param name="cancellationToken">The token used to cancel the operation.</param>

@@ -4,6 +4,7 @@ using API.DTOs;
 using API.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 using API.DTOs.Request;
+using API.Exceptions;
 
 using System.ComponentModel.DataAnnotations;
 using ProjectStatus = API.Models.ProjectStatus;
@@ -50,7 +51,7 @@ public class ProjectsController(IProjectService service, ISupervisorService supe
     /// <response code="200">The requested result.</response>
     /// <response code="400">The request does not satisfy the operation's validation rules.</response>
     [HttpGet("catalogue")]
-    public Task<CataloguePage> Catalogue([FromQuery] CatalogueQuery query, [FromServices] API.Services.PortalReadService reads, CancellationToken ct) => reads.Catalogue(query, ct);
+    public Task<CataloguePage> Catalogue([FromQuery] CatalogueQuery query, [FromServices] API.Services.PortalReadService reads, CancellationToken ct) => reads.Catalogue(query, ct, User.FindFirst(ClaimsPrincipalExtensions.UserRoleClaim)?.Value == "student" ? User.GetUserId() : null);
 
     /// <summary>
     /// Lists projects visible through the configured data access rules.
@@ -176,6 +177,7 @@ public class ProjectsController(IProjectService service, ISupervisorService supe
     {
         if (!User.IsAdmin())
         {
+            await RequireOwnerAsync(projectId, cancellationToken);
             request.SupervisorId = null;
         }
         else if (request.SupervisorId.HasValue && !await ValidateSupervisorAsync(request.SupervisorId, cancellationToken))
@@ -219,7 +221,7 @@ public class ProjectsController(IProjectService service, ISupervisorService supe
     }
 
     /// <summary>
-    /// Deletes a project while preserving inquiries with their project link cleared.
+    /// Deletes a project together with its inquiries and their commitments.
     /// </summary>
     /// <param name="projectId">The project ID.</param>
     /// <param name="cancellationToken">The token used to cancel the operation.</param>
@@ -233,8 +235,28 @@ public class ProjectsController(IProjectService service, ISupervisorService supe
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeleteProject(Guid projectId, CancellationToken cancellationToken)
     {
+        if (!User.IsAdmin())
+        {
+            await RequireOwnerAsync(projectId, cancellationToken);
+        }
         await _service.DeleteProject(projectId, cancellationToken);
         return NoContent();
+    }
+
+    /// <summary>
+    /// Ensures that a non-administrator caller owns the project being changed.
+    /// </summary>
+    /// <param name="projectId">The project ID.</param>
+    /// <param name="cancellationToken">The token used to cancel the lookup.</param>
+    /// <returns>A task that completes when project ownership has been verified.</returns>
+    /// <exception cref="API.Exceptions.ServiceException">The project is inaccessible or belongs to another supervisor.</exception>
+    private async Task RequireOwnerAsync(Guid projectId, CancellationToken cancellationToken)
+    {
+        var project = await _service.GetProjectById(projectId, cancellationToken);
+        if (project.SupervisorId != User.GetRequiredUserId())
+        {
+            throw ServiceException.Forbidden("ProjectOwnership", "You can only change your own projects.");
+        }
     }
 
     /// <summary>

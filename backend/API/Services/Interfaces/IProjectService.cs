@@ -100,7 +100,7 @@ public interface IProjectService
     Task<int> SetArchivedForAll(bool archived, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Deletes a project while preserving inquiries with their project link cleared.
+    /// Deletes a project together with its inquiries and their commitments.
     /// </summary>
     /// <param name="projectId">The project ID.</param>
     /// <param name="cancellationToken">The token used to cancel the operation.</param>

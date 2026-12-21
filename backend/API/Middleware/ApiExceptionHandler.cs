@@ -80,7 +80,6 @@ public class ApiExceptionHandler(IProblemDetailsService problems, ILogger<ApiExc
                 Title = "Resource not found",
                 Detail = exception.Message
             },
-            // The database or API refused the action for this user (for example, editing someone else's project).
             ErrorType.Forbidden => new ProblemDetails
             {
                 Status = StatusCodes.Status403Forbidden,

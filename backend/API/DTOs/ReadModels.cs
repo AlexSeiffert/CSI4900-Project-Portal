@@ -22,13 +22,13 @@ public sealed record ReadPage<T>(List<T> Items, int Total, Dictionary<string, in
 public sealed record CataloguePage(List<CatalogueRow> Items, int Total, List<Topic> Topics);
 
 /// <summary>
-/// A catalogue project summary paired with its supervisor's display name.
+/// A catalogue project summary paired with its supervisor's display name and caller bookmark flag.
 /// </summary>
 /// <remarks>
 /// Included in CataloguePage responses so project browsing does not need to download the supervisor
 /// directory.
 /// </remarks>
-public sealed record CatalogueRow(Project Project, string SupervisorName);
+public sealed record CatalogueRow(Project Project, string SupervisorName, bool Saved = false);
 
 /// <summary>
 /// A compact administrator student row with progress, inquiry count, and last activity.

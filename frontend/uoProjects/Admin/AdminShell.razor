@@ -1,22 +1,29 @@
-<div class="grid grid-cols-[64px_minmax(0,1fr)] min-[700px]:grid-cols-[232px_minmax(0,1fr)]">
-<aside class="sticky top-0 flex h-dvh flex-col overflow-y-auto border-r border-border bg-dark px-2 py-4 min-[700px]:px-6 min-[700px]:py-8">
-    <a href="@BasePath" class="mx-auto mb-8 block w-12 shrink-0 min-[700px]:w-40">
+<div class="grid grid-cols-1 min-[700px]:grid-cols-[232px_minmax(0,1fr)]">
+<aside class="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-dark max-[699px]:pb-[env(safe-area-inset-bottom)] min-[700px]:sticky min-[700px]:inset-x-auto min-[700px]:top-0 min-[700px]:h-dvh min-[700px]:flex-col min-[700px]:overflow-y-auto min-[700px]:border-r min-[700px]:border-t-0 min-[700px]:px-6 min-[700px]:py-8">
+    <a href="@BasePath" class="mx-auto mb-8 hidden w-40 shrink-0 min-[700px]:block">
         <picture>
             <source media="(max-width: 699px)" srcset="brand/uoProjectsLogo-minimal.svg" />
             <img src="brand/uoProjectsLogo.svg" alt="uoProjects" class="h-auto w-full" />
         </picture>
     </a>
-    <nav aria-label="Admin sections" class="flex flex-col gap-2">
+    <nav aria-label="Admin sections" class="flex flex-1 min-[700px]:flex-none min-[700px]:flex-col min-[700px]:gap-2">
         @foreach (var (key, label) in Tabs)
         {
             var active = key == Current;
             <a href="@HrefFor(key)" aria-current="@(active ? "page" : null)" title="@label" class="side-link">
-                <Icon Name="@IconFor(key)" Class="size-5" />
+                @if (MaterialIconFor(key) is { } material)
+                {
+                    <MudIcon Icon="@material" Style="font-size: 20px" aria-hidden="true" />
+                }
+                else
+                {
+                    <Icon Name="@IconFor(key)" Class="size-5" />
+                }
                 <span class="sr-only min-[700px]:not-sr-only">@label</span>
             </a>
         }
     </nav>
-    <div class="mt-auto flex flex-col gap-2 pt-6">
+    <div class="mt-auto hidden flex-col gap-2 pt-6 min-[700px]:flex">
         <p class="hidden break-words px-2 text-[11px] leading-snug text-text-faint min-[700px]:block" title="@UserName">@UserName</p>
         <MudButton Variant="Variant.Outlined" DropShadow="false" Ripple="false" title="Sign out" OnClick="@OnSignOut"
                            Class="btn btn-secondary btn-sm w-full max-[699px]:px-0">
@@ -26,10 +33,11 @@
     </div>
 </aside>
 
-<div class="flex min-w-0 flex-col">
+<div class="flex min-w-0 flex-col pb-16 min-[700px]:pb-0">
+<MobileBar HomeHref="@BasePath" OnSignOut="OnSignOut" />
 <CascadingValue Value="exports" IsFixed="true">
 <div class="relative mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
-    <div class="absolute right-4 top-[2.125rem] z-10 sm:right-6 sm:top-[3.375rem]"><ExportMenu Host="exports" /></div>
+    <div class="flex justify-end has-[button]:mb-4 sm:absolute sm:right-6 sm:top-[3.375rem] sm:z-10 sm:has-[button]:mb-0"><ExportMenu Host="exports" /></div>
 
     @if (ItemId is null)
     {

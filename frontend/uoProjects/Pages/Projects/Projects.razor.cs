@@ -9,9 +9,12 @@ public partial class Projects : IDisposable
 {
     [Inject] private ProjectsService ProjectsService { get; set; } = default!;
     [Inject] private AuthSession Auth { get; set; } = default!;
+    [Inject] private SavedProjectsService SavedProjects { get; set; } = default!;
     private CataloguePage? result;
+    private Guid? studentId;
+    private Guid? saving;
+    private bool Saved(Guid id) => result?.Items.FirstOrDefault(row => row.Project.Id == id)?.Saved == true;
     private bool loaded;
-    private bool supervisorView;
     private string query = "";
     private string status = "";
     private IReadOnlyCollection<Guid> selectedTopics = [];
@@ -19,7 +22,7 @@ public partial class Projects : IDisposable
     private CancellationTokenSource? pending;
     private readonly CancellationTokenSource lifetime = new();
     private static readonly (string Value, string Label)[] StatusOptions =
-        [("", "All statuses"), ("Available", "Available"), ("Unavailable", "Unavailable"), ("Archived", "Archived")];
+        [("", "All statuses"), ("Available", "Available"), ("Taken", "Taken"), ("Unavailable", "Unavailable"), ("Archived", "Archived")];
     private IEnumerable<Topic> Topics => result?.Topics ?? [];
     private string TopicName(Guid id) => Topics.FirstOrDefault(t => t.Id == id)?.Name ?? "";
     private string SupervisorName(Project project) => result?.Items.FirstOrDefault(r => r.Project.Id == project.Id)?.SupervisorName ?? "Supervisor unavailable";
@@ -33,7 +36,8 @@ public partial class Projects : IDisposable
     private Task NextAsync() { request = request with { Page = request.Page + 1 }; return LoadAsync(); }
     protected override async Task OnInitializedAsync()
     {
-        supervisorView = (await Auth.GetUserAsync())?.Role == "supervisor";
+        var user = await Auth.GetUserAsync();
+        studentId = user?.Role == "student" ? user.Id : null;
         await LoadAsync();
     }
     private Task LoadAsync() => LoadAsync(false);
@@ -52,7 +56,8 @@ public partial class Projects : IDisposable
             }
 
             var page = await ProjectsService.CatalogueAsync(request with { Search = query }, selectedTopics,
-                Enum.TryParse<ProjectStatus>(status, out var value) ? value : null, ct: token);
+                status == "Taken" ? ProjectStatus.Available : Enum.TryParse<ProjectStatus>(status, out var value) ? value : null,
+                ct: token, taken: status == "Taken" ? true : status == "Available" ? false : null);
             token.ThrowIfCancellationRequested();
             result = page;
             loaded = true;
@@ -63,6 +68,18 @@ public partial class Projects : IDisposable
                 pending = null;
             }
         }
+    }
+    private async Task ToggleSavedAsync(Project project)
+    {
+        if (studentId is not { } id || saving is not null) return;
+        saving = project.Id;
+        try
+        {
+            if (await (Saved(project.Id) ? SavedProjects.RemoveAsync(id, project.Id) : SavedProjects.SaveAsync(id, project.Id))
+                && !lifetime.IsCancellationRequested)
+                await RefreshAsync();
+        }
+        finally { saving = null; }
     }
     public void Dispose() { lifetime.Cancel(); pending?.Cancel(); lifetime.Dispose(); }
 }

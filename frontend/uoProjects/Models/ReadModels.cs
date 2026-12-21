@@ -2,7 +2,7 @@ namespace uoProjects.Models;
 
 public sealed record ReadPage<T>(List<T> Items, int Total, Dictionary<string, int> Counts);
 public sealed record CataloguePage(List<CatalogueRow> Items, int Total, List<Topic> Topics);
-public sealed record CatalogueRow(Project Project, string SupervisorName);
+public sealed record CatalogueRow(Project Project, string SupervisorName, bool Saved = false);
 public sealed class StudentRow
 {
     public Guid UserId { get; set; }

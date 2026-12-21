@@ -20,9 +20,9 @@
 else
 {
     <RecordHeader Title="@(IsNew ? "New project" : project!.Title)" BackHref="@($"{BasePath}/projects")" BackLabel="All projects">
-        @if (!IsNew)
+        @if (!IsNew && project is not null)
         {
-            <StatusPill Status="@Display.Project(project!.Status)" />
+            <StatusPill Status="@Display.Project(project!)" />
             <a class="hover:text-focus hover:underline" href="@($"{BasePath}/supervisors/{project.SupervisorId}")">@Data.NameOf(project.SupervisorId)</a>
             <span class="inline-flex items-center gap-1.5"><Icon Name="send" />@(Summary?.InquiryCount ?? Data.InquiriesFor(project.Id).Count()) inquiries</span>
             <span class="inline-flex items-center gap-1.5"><Icon Name="bookmark" />@Data.SavesOf(project.Id) saves</span>
@@ -59,7 +59,7 @@ else
                     <span class="ml-auto flex flex-wrap items-center gap-2">
                         @if (confirmingDelete)
                         {
-                            <span class="text-sm text-text-secondary">Delete for good? Its inquiries stay, unlinked.</span>
+                            <span class="text-sm text-text-secondary">Delete for good? Its inquiries and any accepted students are removed.</span>
                             <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Ripple="false" Class="btn btn-sm bg-error hover:bg-error-text" OnClick="DeleteAsync">Delete</MudButton>
                             <MudButton Variant="Variant.Outlined" DropShadow="false" Ripple="false" Class="btn btn-secondary btn-sm" OnClick="@(() => { confirmingDelete = false; })">Cancel</MudButton>
                         }

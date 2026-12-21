@@ -39,6 +39,7 @@ public sealed class CatalogueQuery
     public List<Guid> TopicIds { get; set; } = [];
     [EnumDataType(typeof(ProjectStatus))] public ProjectStatus? Status { get; set; }
     public Guid? SupervisorId { get; set; }
+    public bool? Taken { get; set; }
     public string Sort { get; set; } = "Project";
     public bool Descending { get; set; }
 }

@@ -34,8 +34,8 @@ public partial class TopicInsights
 
         (string Name, Func<Inquiry, bool> Has, string Color)[] ends =
         [
-            ("Matched", i => i.Status == InquiryStatus.Matched, "stage-4"),
-            ("Closed, no match", i => i.Status == InquiryStatus.Closed, "muted"),
+            ("Accepted", i => i.Status == InquiryStatus.Matched, "stage-4"),
+            ("Closed", i => i.Status == InquiryStatus.Closed, "muted"),
             ("Still open", AdminData.IsOpen, "stage-1"),
         ];
         var used = rows.Where(r => r.inquiries.Count > 0).ToList();

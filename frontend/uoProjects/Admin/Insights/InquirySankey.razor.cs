@@ -15,7 +15,7 @@ public partial class InquirySankey
     protected override void OnParametersSet()
     {
         (string Name, int Value, string Color)[] ends =
-            [("Matched", Matched, "stage-4"), ("Closed, no match", Closed, "muted"), ("Still open", Open, "chart-neutral")];
+            [("Accepted", Matched, "stage-4"), ("Closed", Closed, "muted"), ("Still open", Open, "chart-neutral")];
 
         var nodes = new List<object> { new { name = "Sent", value = Total, depth = 0, color = "stage-1" } };
         var links = new List<object>();

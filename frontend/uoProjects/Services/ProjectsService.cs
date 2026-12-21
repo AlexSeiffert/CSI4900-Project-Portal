@@ -5,9 +5,10 @@ namespace uoProjects.Services;
 public class ProjectsService(HttpClient httpClient, NotificationService notifications) : HttpBaseService(httpClient, notifications)
 {
     public Task<CataloguePage?> CatalogueAsync(ReadRequest q, IEnumerable<Guid>? topics = null, ProjectStatus? status = null,
-        Guid? supervisorId = null, CancellationToken ct = default)
+        Guid? supervisorId = null, CancellationToken ct = default, bool? taken = null)
     {
         var path = $"api/v1/projects/catalogue?page={q.Page}&pageSize={q.PageSize}&search={Uri.EscapeDataString(q.Search)}&sort={Uri.EscapeDataString(q.Sort)}&descending={q.Descending}";
+        if (taken is not null) path += $"&taken={taken}";
         if (status is not null)
         {
             path += $"&status={status}";
