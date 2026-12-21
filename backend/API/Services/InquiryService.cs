@@ -27,13 +27,13 @@ public class InquiryService(IInquiryRepository repository, IProjectRepository pr
     public async Task<IEnumerable<DTOs.Inquiry>> GetInquiriesByStudentId(Guid studentId, CancellationToken cancellationToken = default)
     {
         var inquiries = await _repository.GetInquiriesByStudentId(studentId, cancellationToken);
-        return inquiries.Select(inquiry => inquiry.ToDto()).ToList();
+        return await MarkCommitted(inquiries.Select(inquiry => inquiry.ToDto()).ToList(), cancellationToken);
     }
 
     public async Task<IEnumerable<DTOs.Inquiry>> GetInquiriesBySupervisorId(Guid supervisorId, CancellationToken cancellationToken = default)
     {
         var inquiries = await _repository.GetInquiriesBySupervisorId(supervisorId, cancellationToken);
-        return inquiries.Select(inquiry => inquiry.ToDto()).ToList();
+        return await MarkCommitted(inquiries.Select(inquiry => inquiry.ToDto()).ToList(), cancellationToken);
     }
 
     public async Task<IEnumerable<DTOs.Inquiry>> GetInquiriesByProjectId(Guid projectId, CancellationToken cancellationToken = default)
@@ -64,6 +64,8 @@ public class InquiryService(IInquiryRepository repository, IProjectRepository pr
                 ?? throw ServiceException.Validation(nameof(CreateInquiry), "The project does not exist.");
             if (project.Status != ProjectStatus.Available)
                 throw ServiceException.Validation(nameof(CreateInquiry), "This project is not available.");
+            if ((await _projects.GetTakenProjectIds(cancellationToken)).Contains(projectId))
+                throw ServiceException.Validation(nameof(CreateInquiry), "A student has already accepted this project.");
             supervisorId = project.SupervisorId;
         }
         var supervisor = project?.Supervisor ?? await supervisors.GetSupervisorForInquiry(supervisorId!.Value, cancellationToken)
@@ -152,7 +154,6 @@ public class InquiryService(IInquiryRepository repository, IProjectRepository pr
         return await GetInquiryById(inquiryId, caller, cancellationToken);
     }
 
-    // A member can leave a request before it is settled; the creator can remove a friend from a draft.
     public async Task RemoveMember(Guid inquiryId, Guid studentId, Caller caller, CancellationToken cancellationToken = default)
     {
         const string operation = nameof(RemoveMember);
@@ -256,11 +257,23 @@ public class InquiryService(IInquiryRepository repository, IProjectRepository pr
         dto.Attachments = dto.Attachments?.Where(file => (!caller.IsAdmin && file.StudentId == caller.Id) ||
             (!caller.IsAdmin && inquiry.SupervisorId == caller.Id && InquiryRules.SharesDocuments(inquiry.Status) &&
              inquiry.Members.Any(m => m.StudentId == file.StudentId))).ToList();
+        await MarkCommitted([dto], cancellationToken);
         var emails = await _repository.GetMemberEmails(inquiry.Id, cancellationToken);
         foreach (var member in dto.Members)
         {
             member.Email = emails.GetValueOrDefault(member.StudentId);
         }
         return dto;
+    }
+
+    private async Task<List<DTOs.Inquiry>> MarkCommitted(List<DTOs.Inquiry> inquiries, CancellationToken cancellationToken)
+    {
+        var open = inquiries.Where(i => i.Status is InquiryStatus.Draft or InquiryStatus.Sent).ToList();
+        var pending = open.SelectMany(i => i.Members).Where(m => m.Response == InquiryResponse.Pending).Select(m => m.StudentId).Distinct().ToList();
+        if (pending.Count == 0) return inquiries;
+        var committed = (await _repository.GetCommittedStudentIds(pending, cancellationToken)).ToHashSet();
+        foreach (var member in open.SelectMany(i => i.Members).Where(m => m.Response == InquiryResponse.Pending && committed.Contains(m.StudentId)))
+            member.Response = InquiryResponse.Ineligible;
+        return inquiries;
     }
 }

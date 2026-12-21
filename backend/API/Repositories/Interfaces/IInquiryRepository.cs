@@ -11,6 +11,7 @@ public interface IInquiryRepository
     Task<Inquiry?> GetInquiryById(Guid inquiryId, CancellationToken cancellationToken = default);
     Task<Inquiry?> FindByRequestKey(Guid studentId, Guid requestKey, CancellationToken cancellationToken = default);
     Task<bool> IsCommitted(Guid studentId, CancellationToken cancellationToken = default);
+    Task<Guid[]> GetCommittedStudentIds(IReadOnlyCollection<Guid> studentIds, CancellationToken cancellationToken = default);
     Task<Inquiry> MarkSent(Guid inquiryId, Guid studentId, CancellationToken cancellationToken = default);
     Task<Inquiry> Offer(Guid inquiryId, CancellationToken cancellationToken = default);
     Task<Inquiry> CreateInquiry(Inquiry inquiry, CancellationToken cancellationToken = default);

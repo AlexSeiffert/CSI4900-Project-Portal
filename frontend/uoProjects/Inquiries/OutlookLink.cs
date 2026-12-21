@@ -6,6 +6,7 @@ public static class OutlookLink
 {
     public const string ComposeUrl = "https://outlook.office.com/mail/0/deeplink/compose";
     public const int MaxComposeUrlLength = 8000;
+    public static string Contact(string email) => $"{ComposeUrl}?popout=1&to={Uri.EscapeDataString(email)}";
     public static string ReviewPath(Guid inquiryId) => $"supervisor-home/inquiries/{inquiryId}";
     public static string Subject(Inquiry inquiry) => $"Honours project request: {inquiry.Project?.Title ?? "General inquiry"}";
     public static string Cc(Inquiry inquiry, Guid senderId) => string.Join(",", (inquiry.Members ?? [])

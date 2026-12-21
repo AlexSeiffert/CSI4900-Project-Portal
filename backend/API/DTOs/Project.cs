@@ -9,6 +9,7 @@ public class Project : AuditableDto<Guid>
     public string Description { get; set; } = string.Empty;
     public string? ExternalUrl { get; set; }
     public Models.ProjectStatus Status { get; set; }
+    public bool Taken { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Supervisor? Supervisor { get; set; }

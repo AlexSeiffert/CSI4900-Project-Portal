@@ -17,12 +17,22 @@ public partial class SiteShell
 
     private record NavItem(string Key, string Label, string Icon);
 
-    private static readonly NavItem[] Items =
-    [
-        new("home", "Home", Icons.Material.Outlined.Home),
-        new("projects", "Projects", Icons.Material.Outlined.Science),
-        new("supervisors", "Supervisors", Icons.Material.Outlined.Groups),
-    ];
+    private bool Supervising => user?.Role == "supervisor";
+
+    private NavItem[] Items => Supervising
+        ?
+        [
+            new("home", "My Inquiries", Icons.Material.Outlined.Message),
+            new("projects", "My Projects", Icons.Material.Outlined.Science),
+            new("user", "My Profile", Icons.Material.Outlined.Person),
+        ]
+        :
+        [
+            new("home", "My Inquiries", Icons.Material.Outlined.Message),
+            new("projects", "Projects", Icons.Material.Outlined.Science),
+            new("supervisors", "Supervisors", Icons.Material.Outlined.Groups),
+            new("user", "My Profile", Icons.Material.Outlined.Person),
+        ];
 
     protected override async Task OnInitializedAsync()
     {
@@ -41,7 +51,12 @@ public partial class SiteShell
         }
     }
 
-    private string HrefFor(string key) => key == "home" ? AuthSession.HomeFor(user!.Role) : key;
+    private string HrefFor(string key) => key switch
+    {
+        "home" => AuthSession.HomeFor(user!.Role),
+        "projects" when Supervising => "supervisor-home/projects",
+        _ => key,
+    };
 
     private async Task SignOutAsync()
     {

@@ -1,0 +1,11 @@
+@namespace uoProjects.Pages
+@page "/supervisor-home/projects"
+
+<PageTitle>My Projects · uoProjects</PageTitle>
+
+<RoleGate Role="supervisor" Context="user">
+    <SiteShell Current="projects">
+        <PageHeader Title="My Projects" FullWidth="true" />
+        <SupervisorProjectList User="user" />
+    </SiteShell>
+</RoleGate>

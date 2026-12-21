@@ -1,0 +1,15 @@
+@namespace uoProjects.Layout
+<header class="sticky top-0 z-30 flex items-center justify-between border-b border-border bg-dark px-4 py-2 min-[700px]:hidden">
+    <a href="@HomeHref" class="block w-9" aria-label="uoProjects home">
+        <img src="brand/uoProjectsLogo-minimal.svg" alt="" class="h-auto w-full" />
+    </a>
+    <MudButton Variant="Variant.Outlined" DropShadow="false" Ripple="false" OnClick="OnSignOut" Class="btn btn-secondary btn-sm">
+        <Icon Name="log-out" />
+        Sign out
+    </MudButton>
+</header>
+
+@code {
+    [Parameter, EditorRequired] public string HomeHref { get; set; } = "";
+    [Parameter] public EventCallback OnSignOut { get; set; }
+}

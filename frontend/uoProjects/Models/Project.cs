@@ -10,5 +10,6 @@ public sealed record Project(
     DateTime CreatedAt = default,
     DateTime UpdatedAt = default,
     List<Topic>? Topics = null,
-    Supervisor? Supervisor = null
+    Supervisor? Supervisor = null,
+    bool Taken = false
 );

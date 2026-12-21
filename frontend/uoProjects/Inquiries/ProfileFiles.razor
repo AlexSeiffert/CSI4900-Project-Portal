@@ -62,7 +62,7 @@ else
     @foreach (var file in files)
     {
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border py-3">
-            <span>@Label(file.Kind) @if (InquiryId is not null) { <span class="text-text-secondary">· @NameOf(file.StudentId)</span> }</span>
+            <span>@Label(file.Kind)@if (InquiryId is not null) { <span class="text-text-secondary"> · @NameOf(file.StudentId)</span> }</span>
             <MudButton Class="btn btn-secondary btn-sm" OnClick="() => ViewAsync(file)" Disabled="Disabled">Open PDF</MudButton>
         </div>
     }

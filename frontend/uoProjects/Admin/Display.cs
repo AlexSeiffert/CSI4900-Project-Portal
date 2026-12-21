@@ -4,6 +4,40 @@ namespace uoProjects.Admin;
 
 public static class Display
 {
+    public static string Students(Inquiry inquiry)
+    {
+        var members = (inquiry.Members ?? []).OrderByDescending(m => m.StudentId == inquiry.StudentId).ToList();
+        if (members.Count == 0) return "Student";
+        var others = members.Count - 1;
+        return others == 0 ? ShortName(members[0]) : $"{ShortName(members[0])} + {others} other{(others == 1 ? "" : "s")}";
+    }
+
+    private static string ShortName(InquiryMember member)
+    {
+        var parts = (member.DisplayName ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length switch
+        {
+            0 => member.Email ?? "Student",
+            1 => parts[0],
+            _ => $"{parts[0][0]}. {parts[^1]}",
+        };
+    }
+
+    public static bool Accepted(Inquiry inquiry, Guid studentId) =>
+        inquiry.Members?.Any(m => m.StudentId == studentId && m.Response == InquiryResponse.Accepted) == true;
+
+    public static bool Unavailable(Inquiry inquiry, Guid? studentId = null, bool committed = false)
+    {
+        var members = inquiry.Members ?? [];
+        if (studentId is { } id)
+        {
+            return !Accepted(inquiry, id) && (committed || inquiry.Status is InquiryStatus.Draft or InquiryStatus.Sent or InquiryStatus.Offered
+                && members.Any(m => m.StudentId == id && m.Response == InquiryResponse.Ineligible));
+        }
+        return inquiry.Status == InquiryStatus.Sent && members.Count > 0
+            && members.All(m => m.Response is InquiryResponse.Ineligible or InquiryResponse.Declined);
+    }
+
     public static (string Label, string Color) Inquiry(InquiryStatus status)
     {
         return status switch
@@ -11,8 +45,8 @@ public static class Display
             InquiryStatus.Draft => ("Draft", "var(--color-chart-neutral)"),
             InquiryStatus.Sent => ("Sent", "var(--color-stage-1)"),
             InquiryStatus.Offered => ("Offered", "var(--color-stage-1)"),
-            InquiryStatus.Matched => ("Matched", "var(--color-stage-4)"),
-            _ => ("Closed, no match", "var(--color-muted)"),
+            InquiryStatus.Matched => ("Accepted", "var(--color-stage-4)"),
+            _ => ("Closed", "var(--color-muted)"),
         };
     }
 
@@ -24,9 +58,14 @@ public static class Display
             InquiryStatus.Draft => ("Draft", "var(--color-chart-neutral)"),
             InquiryStatus.Sent => ("Sent", "var(--color-stage-1)"),
             InquiryStatus.Offered => ("Offered", "var(--color-stage-1)"),
-            InquiryStatus.Matched => ("Matched", "var(--color-stage-4)"),
-            _ => ("Closed, no match", "var(--color-muted)"),
+            InquiryStatus.Matched => ("Accepted", "var(--color-stage-4)"),
+            _ => ("Closed", "var(--color-muted)"),
         };
+    }
+
+    public static (string Label, string Color) Project(Project project)
+    {
+        return project.Taken && project.Status == ProjectStatus.Available ? ("Taken", "var(--color-mono-2)") : Project(project.Status);
     }
 
     public static (string Label, string Color) Project(ProjectStatus status)

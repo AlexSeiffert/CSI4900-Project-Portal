@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace API.Tests.Auth;
 
-// Checks that 401 responses from the auth layer use the same problem-details JSON as other errors.
 public class UnauthorizedResponseTests : IClassFixture<WebApplicationFactory<Program>>
 {
     private readonly HttpClient _client;

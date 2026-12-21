@@ -23,6 +23,7 @@ public partial class DataTable<TItem> : IExportSource, IDisposable
     [Parameter] public bool ExportDisabled { get; set; }
     [Parameter] public IReadOnlyList<EmailColumn<TItem>>? EmailColumns { get; set; }
     [Parameter] public bool Exportable { get; set; } = true;
+    [Parameter] public Func<TItem, bool>? Pinned { get; set; }
 
     [CascadingParameter] public ExportHost? Host { get; set; }
 
@@ -89,12 +90,12 @@ public partial class DataTable<TItem> : IExportSource, IDisposable
 
     private IEnumerable<TItem> Ordered(IEnumerable<TItem> items)
     {
-        if (SortChanged.HasDelegate || sortColumn?.SortBy is not { } key)
+        if (!SortChanged.HasDelegate && sortColumn?.SortBy is { } key)
         {
-            return items;
+            var comparer = Comparer<object?>.Create(Compare);
+            items = descending ? items.OrderByDescending(key, comparer) : items.OrderBy(key, comparer);
         }
-        var comparer = Comparer<object?>.Create(Compare);
-        return descending ? items.OrderByDescending(key, comparer) : items.OrderBy(key, comparer);
+        return Pinned is null ? items : items.OrderByDescending(Pinned);
     }
 
     async Task IExportSource.ExportAsync(string format, string scope, bool includeEmails)

@@ -31,11 +31,16 @@ public static readonly (string Key, string Label)[] Tabs =
 
     private Guid? RecordId => Guid.TryParse(ItemId, out var id) ? id : null;
 
+    private static string? MaterialIconFor(string key) => key switch
+    {
+        "supervisors" => MudBlazor.Icons.Material.Outlined.Groups,
+        "projects" => MudBlazor.Icons.Material.Outlined.Science,
+        _ => null,
+    };
+
     private static string IconFor(string key) => key switch
     {
         "students" => "graduation-cap",
-        "supervisors" => "user-round",
-        "projects" => "folder-open",
         "settings" => "sliders-horizontal",
         _ => "layout-dashboard",
     };

@@ -5,7 +5,7 @@
     <div class="flex flex-wrap items-end justify-between gap-x-10 gap-y-2">
         <div>
             <h2 id="progress-heading" class="max-w-[22ch] text-balance text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
-                <span class="tabular-nums">@matched</span> of <span class="tabular-nums">@Data.Students.Count</span> students have a match
+                <span class="tabular-nums">@matched</span> of <span class="tabular-nums">@Data.Students.Count</span> students have accepted a project
             </h2>
         </div>
         <p class="text-6xl font-semibold leading-none tracking-tighter tabular-nums sm:text-7xl" aria-hidden="true">
@@ -22,7 +22,7 @@
               Note="Haven't messaged a supervisor" LinkText="See students" Href="@($"{BasePath}/students?filter=not-started")" />
     <StatCard Label="Still open" Value="@stale.ToString()" Unit="inquiries"
               Note="@($"Sent {AdminData.StaleAfter.Days}+ days ago, no outcome")" LinkText="See supervisors" Href="@($"{BasePath}/supervisors?filter=stale")" />
-    <StatCard Label="Inquiry match rate" Value="@($"{InsightMath.Percent(matchedInquiries, Data.Inquiries.Count)}%")"
+    <StatCard Label="Inquiry acceptance rate" Value="@($"{InsightMath.Percent(matchedInquiries, Data.Inquiries.Count)}%")"
               Note="Of inquiries sent" LinkText="See supervisors" Href="@($"{BasePath}/supervisors")" />
     <StatCard Label="Open projects" Value="@open.ToString()"
               Note="@($"{looking} students still need one")" LinkText="See projects" Href="@($"{BasePath}/projects?filter=Available")" />

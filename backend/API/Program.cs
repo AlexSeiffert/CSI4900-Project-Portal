@@ -22,8 +22,6 @@ builder.Services.AddControllers().AddJsonOptions(options =>
     options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false));
     options.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
 });
-// Adds an Authorize button to Swagger so its requests can log in: paste a Supabase token,
-// or (Development only) a user id that is sent as the X-Dev-User-Id header.
 // The OpenAPI document is built from these JSON settings, not the controllers' ones above, so it needs the same
 // enum setting. Without it Swagger says statuses are integers and rejects "available".
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -55,7 +53,6 @@ builder.Services.AddOpenApi(options => options.AddDocumentTransformer((document,
     return Task.CompletedTask;
 }));
 builder.Services.AddHttpContextAccessor();
-// Every endpoint requires a logged-in user.
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("Admin", policy => policy.RequireAuthenticatedUser().RequireClaim(ClaimsPrincipalExtensions.UserRoleClaim, "admin"))
     .SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
@@ -87,15 +84,12 @@ var authentication = builder.Services.AddAuthentication(isDevelopment ? "Smart" 
     });
 if (isDevelopment)
 {
-    // Development only: lets you skip logging in. Send an X-Dev-User-Id header to act as that user.
-    // A real token in the Authorization header still works.
     authentication.AddScheme<AuthenticationSchemeOptions, DevelopmentAuthHandler>(DevelopmentAuthHandler.SchemeName, null)
         .AddPolicyScheme("Smart", "Bearer or development", options =>
             options.ForwardDefaultSelector = context => context.Request.Headers.Authorization.Count > 0
                 ? JwtBearerDefaults.AuthenticationScheme
                 : DevelopmentAuthHandler.SchemeName);
 }
-// Also adds the trace id to errors the framework writes itself (for example 401 and 403 from the auth layer).
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
 {
     context.ProblemDetails.Instance ??= context.HttpContext.Request.Path;
@@ -155,7 +149,6 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUi(options =>
     {
         options.DocumentPath = "/openapi/v1.json";
-        // Keep what you entered under Authorize after a page refresh.
         options.PersistAuthorization = true;
     });
     if (inMemory && builder.Configuration.GetValue<bool>("Database:SeedDevelopmentData"))
@@ -165,7 +158,6 @@ if (app.Environment.IsDevelopment())
     }
 }
 app.UseHttpsRedirection();
-// Turns empty error responses (such as 401 and 403 from the auth layer) into the same problem-details JSON as other errors.
 app.UseStatusCodePages();
 app.UseCors();
 app.UseAuthentication();

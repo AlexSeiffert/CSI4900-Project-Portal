@@ -1,0 +1,15 @@
+@namespace uoProjects.Pages
+@page "/supervisor-home/projects/new"
+@page "/supervisor-home/projects/{ProjectId:guid}"
+
+<PageTitle>Project · uoProjects</PageTitle>
+
+<RoleGate Role="supervisor" Context="user">
+    <SiteShell Current="projects">
+        <SupervisorProjectForm @key="ProjectId" ProjectId="ProjectId" User="user" />
+    </SiteShell>
+</RoleGate>
+
+@code {
+    [Parameter] public Guid? ProjectId { get; set; }
+}

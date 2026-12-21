@@ -54,6 +54,20 @@ public class ProjectServiceTests
     }
 
     [Fact]
+    public async Task GetProjects_MarksProjectsWithAnAcceptedStudentAsTaken()
+    {
+        var taken = new Project { Id = Guid.NewGuid(), SupervisorId = Guid.NewGuid(), Title = "A" };
+        var open = new Project { Id = Guid.NewGuid(), SupervisorId = Guid.NewGuid(), Title = "B" };
+        _repository.Setup(r => r.GetProjects(CancellationToken.None)).ReturnsAsync([taken, open]);
+        _repository.Setup(r => r.GetTakenProjectIds(CancellationToken.None)).ReturnsAsync([taken.Id]);
+
+        var result = (await CreateService().GetProjects(CancellationToken.None)).ToList();
+
+        Assert.True(result.Single(p => p.Id == taken.Id).Taken);
+        Assert.False(result.Single(p => p.Id == open.Id).Taken);
+    }
+
+    [Fact]
     public async Task GetProjects_PropagatesRepositoryFailure()
     {
         using var cancellation = new CancellationTokenSource();

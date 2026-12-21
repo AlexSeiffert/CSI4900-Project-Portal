@@ -4,7 +4,6 @@ using Npgsql;
 
 namespace API.Tests.Middleware;
 
-// Tests that database errors are turned into the right error type (and the right HTTP status).
 public class RepositoryExceptionTests
 {
     private static PostgresException Postgres(string sqlState)

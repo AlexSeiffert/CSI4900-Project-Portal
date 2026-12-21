@@ -3,22 +3,39 @@
 @inject ProjectsService Projects
 
 <div class="mt-8">
-    <Panel Title="Requests" Description="Requests you created or were added to.">
+    <Panel Title="Inquiries" Description="Requests you created or were added to.">
         <ChildContent>
             @if (requests is null)
             {
                 <LoadingState />
             }
+            else if (requests.Count == 0)
+            {
+                <EmptyState Title="No inquiries yet" Description="Find a project that interests you and ask its supervisor.">
+                    <MudButton Href="projects" Class="btn">View projects</MudButton>
+                </EmptyState>
+            }
             else
             {
                 <DataTable Items="requests" PageSize="10" ExportName="requests" SortedBy="Updated" Empty="No requests yet.">
                     <DataColumn Title="Project" SortBy="i => TitleOf(i)">
-                        <a class="font-semibold hover:text-focus hover:underline" href="@($"student-home/requests/{context.Id}")">@TitleOf(context)</a>
+                        <a class="font-semibold hover:text-focus hover:underline @(Gone(context) ? "text-text-faint line-through" : null)" href="@($"student-home/requests/{context.Id}")">@TitleOf(context)</a>
                     </DataColumn>
                     <DataColumn Title="Students" SortBy="i => i.Members!.Count">@(context.Members?.Count ?? 0)</DataColumn>
                     <DataColumn Title="Status" SortBy="i => i.Status" Export="i => Display.Inquiry(i.Status).Label">
-                        <StatusPill Status="@Display.Inquiry(context.Status)" />
-                        @if (context.Status == InquiryStatus.Offered && MyResponse(context) == InquiryResponse.Pending)
+                        @if (Gone(context))
+                        {
+                            <span class="text-sm text-text-faint" title="You accepted another project">Unavailable</span>
+                        }
+                        else if (MyResponse(context) == InquiryResponse.Accepted)
+                        {
+                            <span class="inline-flex items-center gap-2 text-sm font-semibold"><span class="size-2 rounded-full bg-stage-4" aria-hidden="true"></span>Accepted</span>
+                        }
+                        else
+                        {
+                            <StatusPill Status="@Display.Inquiry(context.Status)" />
+                        }
+                        @if (!Gone(context) && context.Status == InquiryStatus.Offered && MyResponse(context) == InquiryResponse.Pending)
                         {
                             <span class="ml-2 text-xs text-focus">Answer needed</span>
                         }
@@ -44,6 +61,8 @@
         titles = (projects ?? []).ToDictionary(p => p.Id, p => p.Title);
         requests = await Inquiries.ListForStudentAsync(User.Id) ?? [];
     }
+
+    private bool Gone(Inquiry inquiry) => Display.Unavailable(inquiry, User.Id, requests?.Any(i => Display.Accepted(i, User.Id)) == true);
 
     private string TitleOf(Inquiry inquiry) =>
         inquiry.ProjectId is { } id && titles.TryGetValue(id, out var title) ? title : "General inquiry";

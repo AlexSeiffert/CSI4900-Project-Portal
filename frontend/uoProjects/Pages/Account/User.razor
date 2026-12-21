@@ -1,21 +1,84 @@
 @namespace uoProjects.Pages
 @inject AuthSession Auth
+@inject SupervisorsService Supervisors
 @page "/user"
 
 <PageTitle>My Profile · uoProjects</PageTitle>
 
 <SiteShell Current="user">
-    <PageHeader Eyebrow="Your account" Title="My Profile"
-                Description="@(student ? "Upload and manage your résumé and transcript for project inquiries." : "Your account.")" />
+    <PageHeader Title="My Profile" />
     @if (student)
     {
         <Panel Title="Application documents" Description="Upload one résumé and one transcript. Your saved documents are reused in your project requests." Class="mt-8 max-w-3xl">
             <ProfileFiles Editable="true" />
         </Panel>
     }
+    else if (supervisor is not null)
+    {
+        <Panel Title="Accepting inquiries this term" Description="When off, students cannot send you new inquiries." Class="mt-8 max-w-3xl">
+            <Switch On="supervisor.AcceptingInquiries" Label="Accepting inquiries this term" Disabled="busy" OnToggle="ToggleAsync" />
+        </Panel>
+        <form class="card mt-4 max-w-3xl space-y-5" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <FormField Label="Description">
+                <textarea class="field min-h-36 resize-y" @bind="about" @bind:event="oninput" @bind:after="() => saved = false"></textarea>
+            </FormField>
+            <FormField Label="Website (optional)">
+                <input class="field" type="url" @bind="website" @bind:event="oninput" @bind:after="() => saved = false" placeholder="https://" />
+            </FormField>
+            <div class="flex flex-wrap items-center gap-4">
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Ripple="false" Class="btn btn-sm" Disabled="busy">@(busy ? "Saving…" : "Save changes")</MudButton>
+                @if (saved)
+                {
+                    <p role="status" class="inline-flex items-center gap-1.5 text-sm font-semibold text-success-text"><Icon Name="check" StrokeWidth="2.5" />Saved</p>
+                }
+            </div>
+        </form>
+    }
 </SiteShell>
 
 @code {
     private bool student;
-    protected override async Task OnInitializedAsync() => student = (await Auth.GetUserAsync())?.Role == "student";
+    private bool busy;
+    private bool saved;
+    private string about = "";
+    private string website = "";
+    private Supervisor? supervisor;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = await Auth.GetUserAsync();
+        student = user?.Role == "student";
+        if (user?.Role == "supervisor") Apply(await Supervisors.GetAsync(user.Id));
+    }
+
+    private void Apply(Supervisor? value)
+    {
+        supervisor = value;
+        about = value?.AboutMe ?? "";
+        website = value?.ExternalUrl ?? "";
+    }
+
+    private async Task ToggleAsync(bool on)
+    {
+        if (supervisor is null || busy) return;
+        var updated = await SaveAsync(on, supervisor.AboutMe, supervisor.ExternalUrl);
+        if (updated is not null) supervisor = updated;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (supervisor is null || busy) return;
+        var updated = await SaveAsync(supervisor.AcceptingInquiries, about.Trim(), string.IsNullOrWhiteSpace(website) ? null : website.Trim());
+        saved = updated is not null;
+        if (updated is not null) Apply(updated);
+    }
+
+    private async Task<Supervisor?> SaveAsync(bool accepting, string? aboutMe, string? externalUrl)
+    {
+        busy = true;
+        var updated = await Supervisors.UpdateAsync(supervisor!.UserId, new UpdateSupervisor(supervisor.DisplayName, supervisor.ContactEmail,
+            string.IsNullOrWhiteSpace(aboutMe) ? null : aboutMe, externalUrl, accepting, [.. (supervisor.TopicInterests ?? []).Select(t => t.Id)]));
+        busy = false;
+        return updated;
+    }
 }

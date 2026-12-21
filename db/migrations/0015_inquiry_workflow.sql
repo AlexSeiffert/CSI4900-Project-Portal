@@ -96,6 +96,11 @@ begin
   if tg_op = 'DELETE' and old.response = 'accepted' and exists (select 1 from public.inquiries where id = old.inquiry_id) and exists (select 1 from public.student_profiles where user_id = old.student_id) then
     raise exception 'Acceptance is permanent' using errcode = '42501';
   end if;
+  if tg_op = 'DELETE' and old.response = 'pending'
+    and exists (select 1 from public.inquiries where id = old.inquiry_id and status not in ('draft', 'sent'))
+    and exists (select 1 from public.student_profiles where user_id = old.student_id) then
+    raise exception 'Answer the offer before leaving the request' using errcode = '42501';
+  end if;
   if tg_op = 'DELETE' then return old; end if;
   return new;
 end;
@@ -258,3 +263,44 @@ update public.inquiries i set status = case when exists (
 where i.status = 'offered' and not exists (
   select 1 from public.inquiry_members m where m.inquiry_id = i.id and m.response = 'pending'
 );
+
+create function public.respond_to_inquiry_with_status(p_inquiry_id uuid, p_accept boolean)
+returns public.inquiry_status
+language plpgsql security definer set search_path = public as $$
+declare result public.inquiry_status;
+begin
+  perform public.respond_to_inquiry(p_inquiry_id, p_accept);
+  select status into result from public.inquiries where id = p_inquiry_id;
+  return result;
+end;
+$$;
+
+revoke all on function public.respond_to_inquiry_with_status(uuid, boolean) from public, anon;
+grant execute on function public.respond_to_inquiry_with_status(uuid, boolean) to authenticated;
+
+create function public.taken_project_ids()
+returns setof uuid language sql stable security definer set search_path = public as $$
+  select distinct i.project_id
+  from public.inquiries i
+  join public.inquiry_members m on m.inquiry_id = i.id
+  where i.project_id is not null and m.response = 'accepted';
+$$;
+revoke all on function public.taken_project_ids() from public, anon;
+grant execute on function public.taken_project_ids() to authenticated;
+
+create function public.delete_project(p_project_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare p public.projects;
+begin
+  perform pg_advisory_xact_lock(4900, 1);
+  select * into p from public.projects where id = p_project_id for update;
+  if p.id is null or not coalesce(p.supervisor_id = auth.uid() or public.current_user_role() = 'admin', false) then
+    raise exception 'Project not found' using errcode = '42501';
+  end if;
+  delete from public.student_commitments where inquiry_id in (select id from public.inquiries where project_id = p.id);
+  delete from public.inquiries where project_id = p.id;
+  delete from public.projects where id = p.id;
+end;
+$$;
+revoke all on function public.delete_project(uuid) from public, anon;
+grant execute on function public.delete_project(uuid) to authenticated;

@@ -7,6 +7,7 @@
     [Parameter] public string? Style { get; set; }
     [Parameter] public double StrokeWidth { get; set; } = 2;
     [Parameter] public string? Label { get; set; }
+    [Parameter] public string Fill { get; set; } = "none";
 
-    private string Markup => LucideIcons.Svg(Name, StrokeWidth);
+    private string Markup => LucideIcons.Svg(Name, StrokeWidth, Fill);
 }

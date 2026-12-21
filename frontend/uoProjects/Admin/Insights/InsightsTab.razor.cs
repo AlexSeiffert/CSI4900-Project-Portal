@@ -11,7 +11,7 @@ public partial class InsightsTab
 private static readonly (string, string, string)[] Areas =
     [
         ("inquiries", "Inquiries", "send"),
-        ("projects", "Projects", "folder-open"),
+        ("projects", "Projects", "flask-conical"),
         ("topics", "Topics", "tags"),
         ("supervisors", "Supervisors", "users"),
     ];
@@ -47,8 +47,8 @@ private static readonly (string, string, string)[] Areas =
         [
             new("No inquiries", notStarted, "var(--color-chart-neutral)"),
             new("Sent", stages.Count(s => s is InquiryStatus.Sent or InquiryStatus.Offered), "var(--color-stage-1)"),
-            new("Closed, no match", stages.Count(s => s == InquiryStatus.Closed), "var(--color-muted)", LightText: true),
-            new("Matched", matched, "var(--color-stage-4)", LightText: true),
+            new("Closed", stages.Count(s => s == InquiryStatus.Closed), "var(--color-muted)", LightText: true),
+            new("Accepted", matched, "var(--color-stage-4)", LightText: true),
         ];
     }
 }

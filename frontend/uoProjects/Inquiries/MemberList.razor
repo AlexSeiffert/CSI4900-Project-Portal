@@ -17,7 +17,10 @@
             <span class="flex items-center gap-3 text-sm text-text-secondary">
                 @if (ShowResponses)
                 {
-                    @(member.Response == InquiryResponse.Ineligible ? "Accepted another project" : member.Response.ToString())
+                    <span class="@(member.Response == InquiryResponse.Accepted ? "inline-flex items-center gap-2 font-semibold text-text" : null)">
+                        @if (member.Response == InquiryResponse.Accepted) { <span class="size-2 rounded-full bg-stage-4" aria-hidden="true"></span> }
+                        @(member.Response == InquiryResponse.Ineligible ? "Accepted another project" : member.Response.ToString())
+                    </span>
                 }
                 @if (OnRemove.HasDelegate && member.StudentId != CreatorId)
                 {

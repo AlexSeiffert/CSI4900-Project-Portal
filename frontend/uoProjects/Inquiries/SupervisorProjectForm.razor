@@ -1,0 +1,126 @@
+@namespace uoProjects.Inquiries
+@inject ProjectsService Projects
+@inject TopicsService TopicsApi
+@inject NavigationManager Nav
+
+@if (!loaded)
+{
+    <LoadingState Layout="LoadingState.SkeletonLayout.Detail" Message="Loading details…" />
+}
+else if (!IsNew && project is null)
+{
+    <BackLink Href="supervisor-home/projects" Label="My projects" />
+    <p role="status" class="mt-6">This project could not be found.</p>
+}
+else
+{
+    <RecordHeader Title="@(IsNew ? "New project" : project!.Title)" BackHref="supervisor-home/projects" BackLabel="My projects">
+        @if (!IsNew) { <StatusPill Status="@Display.Project(project!)" /> }
+    </RecordHeader>
+    <form class="card mt-8 max-w-3xl space-y-5" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+        <FormField Label="Title">
+            <input class="field" @bind="title" @bind:event="oninput" required />
+        </FormField>
+        <FormField Label="Description">
+            <textarea class="field min-h-36 resize-y" @bind="description" @bind:event="oninput" required></textarea>
+        </FormField>
+        <FormField Label="Link">
+            <input class="field" type="url" @bind="url" @bind:event="oninput" placeholder="https://" />
+        </FormField>
+        <FormField Label="Status" Group>
+            <SelectBox Label="Status" HideLabel Value="@status.ToString()" ValueChanged="value => status = Enum.Parse<ProjectStatus>(value)" Disabled="busy" Options="StatusOptions" />
+        </FormField>
+        <FormField Label="Topics" Group>
+            <TopicPicker Topics="topics" Selected="selected" OnChange="() => saved = false" />
+        </FormField>
+        <div class="flex flex-wrap items-center gap-4">
+            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Ripple="false" Class="btn btn-sm" Disabled="busy">
+                @(busy ? "Saving…" : IsNew ? "Create project" : "Save changes")
+            </MudButton>
+            @if (error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Variant="Variant.Text" NoIcon="true" Class="alert">@error</MudAlert>
+            }
+            else if (saved)
+            {
+                <p role="status" class="inline-flex items-center gap-1.5 text-sm font-semibold text-success-text"><Icon Name="check" StrokeWidth="2.5" />Saved</p>
+            }
+            @if (!IsNew)
+            {
+                <span class="ml-auto flex flex-wrap items-center gap-2">
+                    @if (confirmingDelete)
+                    {
+                        <span class="text-sm text-text-secondary">Delete for good? Its inquiries and any accepted students are removed.</span>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Ripple="false" Class="btn btn-sm bg-error hover:bg-error-text" OnClick="DeleteAsync" Disabled="busy">Delete</MudButton>
+                        <MudButton Variant="Variant.Outlined" DropShadow="false" Ripple="false" Class="btn btn-secondary btn-sm" OnClick="@(() => confirmingDelete = false)">Cancel</MudButton>
+                    }
+                    else
+                    {
+                        <MudButton Variant="Variant.Outlined" DropShadow="false" Ripple="false" Class="btn btn-secondary btn-sm" OnClick="@(() => confirmingDelete = true)">Delete project</MudButton>
+                    }
+                </span>
+            }
+        </div>
+    </form>
+}
+
+@code {
+    [Parameter] public Guid? ProjectId { get; set; }
+    [Parameter, EditorRequired] public SignedInUser User { get; set; } = default!;
+
+    private static readonly (string Value, string Label)[] StatusOptions = Enum.GetValues<ProjectStatus>()
+        .Select(s => (s.ToString(), Display.Project(s).Label)).ToArray();
+
+    private Project? project;
+    private IReadOnlyList<Topic> topics = [];
+    private HashSet<Guid> selected = [];
+    private string title = "", description = "", url = "";
+    private ProjectStatus status = ProjectStatus.Available;
+    private bool loaded, busy, saved, confirmingDelete;
+    private string? error;
+
+    private bool IsNew => ProjectId is null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        topics = await TopicsApi.ListAsync() ?? [];
+        if (ProjectId is { } id)
+        {
+            var found = await Projects.GetProjectAsync(id);
+            if (found?.SupervisorId == User.Id)
+            {
+                project = found;
+                title = found.Title;
+                description = found.Description;
+                url = found.ExternalUrl ?? "";
+                status = found.Status;
+                selected = [.. (found.Topics ?? []).Select(t => t.Id)];
+            }
+        }
+        loaded = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (busy) return;
+        busy = true;
+        saved = false;
+        error = null;
+        var body = new UpdateProject(title.Trim(), description.Trim(), string.IsNullOrWhiteSpace(url) ? null : url.Trim(), status, [.. selected]);
+        var result = IsNew ? await Projects.CreateAsync(body) : await Projects.UpdateAsync(ProjectId!.Value, body);
+        busy = false;
+        if (result is null) { error = "Changes could not be saved."; return; }
+        if (IsNew) { Nav.NavigateTo($"supervisor-home/projects/{result.Id}"); return; }
+        project = result;
+        saved = true;
+    }
+
+    private async Task DeleteAsync()
+    {
+        busy = true;
+        var deleted = await Projects.DeleteAsync(ProjectId!.Value);
+        busy = false;
+        if (deleted) Nav.NavigateTo("supervisor-home/projects");
+        else error = "The project could not be deleted.";
+    }
+}

@@ -2,6 +2,7 @@ using API.Tests.Support;
 using API.Controllers;
 using API.DTOs;
 using API.DTOs.Request;
+using API.Exceptions;
 using API.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
@@ -166,12 +167,50 @@ public class ProjectsControllerTests
         _service.Setup(service => service.UpdateProject(projectId, request, CancellationToken.None))
             .ReturnsAsync(updated);
 
-        var controller = CreateController();
+        var controller = CreateController().SignedInAs(Guid.NewGuid(), "admin");
 
         var result = await controller.UpdateProject(projectId, request, CancellationToken.None);
 
         Assert.Same(updated, result.Value);
         _service.Verify(service => service.UpdateProject(projectId, request, CancellationToken.None), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateProject_ByAnotherSupervisor_IsForbidden()
+    {
+        var projectId = Guid.NewGuid();
+        _service.Setup(service => service.GetProjectById(projectId, CancellationToken.None))
+            .ReturnsAsync(new Project { Id = projectId, SupervisorId = Guid.NewGuid() });
+        var controller = CreateController().SignedInAs(Guid.NewGuid(), "supervisor");
+
+        await Assert.ThrowsAsync<ServiceException>(() => controller.UpdateProject(projectId, new UpdateProject(), CancellationToken.None));
+
+        _service.Verify(service => service.UpdateProject(It.IsAny<Guid>(), It.IsAny<UpdateProject>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteProject_ByAnotherSupervisor_IsForbidden()
+    {
+        var projectId = Guid.NewGuid();
+        _service.Setup(service => service.GetProjectById(projectId, CancellationToken.None))
+            .ReturnsAsync(new Project { Id = projectId, SupervisorId = Guid.NewGuid() });
+        var controller = CreateController().SignedInAs(Guid.NewGuid(), "supervisor");
+
+        await Assert.ThrowsAsync<ServiceException>(() => controller.DeleteProject(projectId, CancellationToken.None));
+
+        _service.Verify(service => service.DeleteProject(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteProject_ByItsSupervisor_Succeeds()
+    {
+        var projectId = Guid.NewGuid();
+        var supervisorId = Guid.NewGuid();
+        _service.Setup(service => service.GetProjectById(projectId, CancellationToken.None))
+            .ReturnsAsync(new Project { Id = projectId, SupervisorId = supervisorId });
+        var controller = CreateController().SignedInAs(supervisorId, "supervisor");
+
+        Assert.IsType<NoContentResult>(await controller.DeleteProject(projectId, CancellationToken.None));
     }
 
     [Fact]
@@ -182,7 +221,7 @@ public class ProjectsControllerTests
         _service.Setup(service => service.DeleteProject(projectId, CancellationToken.None))
             .Returns(Task.CompletedTask);
 
-        var controller = CreateController();
+        var controller = CreateController().SignedInAs(Guid.NewGuid(), "admin");
 
         var result = await controller.DeleteProject(projectId, CancellationToken.None);
 

@@ -26,6 +26,19 @@ public class ProjectRepositoryTests
     }
 
     [Fact]
+    public async Task GetTakenProjectIds_ReturnsProjectsWithAnAcceptedMember()
+    {
+        await using var context = await RepositoryTestContext.CreateAsync();
+        var repository = new ProjectRepository(context.Db);
+        Assert.Empty(await repository.GetTakenProjectIds());
+
+        (await context.Db.InquiryMembers.SingleAsync(m => m.InquiryId == context.Inquiry.Id)).Response = InquiryResponse.Accepted;
+        await context.Db.SaveChangesAsync();
+
+        Assert.Equal([context.Project.Id], await repository.GetTakenProjectIds());
+    }
+
+    [Fact]
     public async Task GetPage_FiltersAndSortsBeforePaging()
     {
         await using var context = await RepositoryTestContext.CreateAsync();
@@ -314,18 +327,20 @@ public class ProjectRepositoryTests
     }
 
     [Fact]
-    public async Task DeleteProject_RemovesProjectAndSavesButPreservesInquiry()
+    public async Task DeleteProject_RemovesProjectSavesInquiriesAndCommitments()
     {
         await using var context = await RepositoryTestContext.CreateAsync();
         var repository = new ProjectRepository(context.Db);
         await new SavedProjectRepository(context.Db).SaveProject(context.Student.UserId, context.Project.Id);
+        context.Db.StudentCommitments.Add(new StudentCommitment { StudentId = context.Student.UserId, InquiryId = context.Inquiry.Id });
+        await context.Db.SaveChangesAsync();
         context.Db.ChangeTracker.Clear();
         Assert.True(await repository.DeleteProject(context.Project.Id));
         context.Db.ChangeTracker.Clear();
         Assert.Null(await context.Db.Projects.FindAsync(context.Project.Id));
-        var inquiry = await context.Db.Inquiries.SingleAsync(x => x.Id == context.Inquiry.Id);
-        Assert.Null(inquiry.ProjectId);
-        Assert.Equal(context.Student.UserId, inquiry.StudentId);
+        Assert.Empty(await context.Db.Inquiries.Where(x => x.Id == context.Inquiry.Id).ToListAsync());
+        Assert.Empty(await context.Db.InquiryMembers.Where(x => x.InquiryId == context.Inquiry.Id).ToListAsync());
+        Assert.Empty(await context.Db.StudentCommitments.ToListAsync());
         Assert.Empty(await new SavedProjectRepository(context.Db).GetSavedProjects(context.Student.UserId));
     }
 

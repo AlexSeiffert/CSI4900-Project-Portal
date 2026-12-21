@@ -48,8 +48,8 @@ public partial class StudentsTab
             new("all", "All", Count("all")),
             new("not-started", "No inquiries", Count("not-started")),
             new("sent", "Sent", Count("sent")),
-            new("matched", "Matched", Count("matched")),
-            new("closed", "Closed, no match", Count("closed")),
+            new("matched", "Accepted", Count("matched")),
+            new("closed", "Closed", Count("closed")),
         ];
     }
 }

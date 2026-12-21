@@ -20,12 +20,12 @@
 -- | ---------- | ---------------- | ------------------------------------------- |
 -- | inquiry_id | uuid             | FK -> inquiries(id)                         |
 -- | student_id | uuid             | FK -> student_profiles(user_id)             |
--- | response   | inquiry_response | pending / accepted / declined               |
+-- | response   | inquiry_response | pending / accepted / declined / ineligible  |
 --
 -- The primary key is (inquiry_id, student_id). An inquiry has at most 3 members, the creator
 -- included. The creator adds friends by email (find_student_by_email) while it is a draft.
 --
--- If the project is later deleted, the inquiry stays and project_id becomes null.
+-- If the project is deleted (delete_project, 0015), its inquiries and the students' acceptances are deleted with it.
 --
 -- Status changes:
 -- | change              | who                                                                      |
@@ -40,7 +40,7 @@
 -- the inquiry. Only an admin may change anything else.
 
 create type public.inquiry_status as enum ('draft', 'sent', 'offered', 'matched', 'closed');
-create type public.inquiry_response as enum ('pending', 'accepted', 'declined');
+create type public.inquiry_response as enum ('pending', 'accepted', 'declined', 'ineligible');
 
 create table public.inquiries (
   id uuid primary key default gen_random_uuid(),

@@ -1,0 +1,53 @@
+@namespace uoProjects.Inquiries
+@inject ProjectsService Projects
+@inject InquiriesService Inquiries
+
+<div class="mt-8 space-y-4">
+    <div class="flex justify-end">
+        <MudButton Href="supervisor-home/projects/new" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Ripple="false" Class="btn btn-sm">
+            <Icon Name="plus" />New project
+        </MudButton>
+    </div>
+    @if (!loaded) { <LoadingState Message="Loading projects…" /> }
+    else if (projects is null) { <ErrorState Message="Could not load projects." OnRetry="LoadAsync" /> }
+    else
+    {
+        <Panel Title="Projects" Flush>
+            <DataTable Items="projects" PageSize="10" ExportName="my-projects" SortedBy="Updated" Empty="You have no projects yet.">
+                <DataColumn Title="Project" SortBy="p => p.Title" Class="min-w-72 max-w-104 whitespace-normal">
+                    <a class="font-semibold hover:text-focus hover:underline" href="@($"supervisor-home/projects/{context.Id}")">@context.Title</a>
+                    @if (context.Topics is { Count: > 0 } tags)
+                    {
+                        <span class="mt-2 flex flex-wrap gap-1.5">@foreach (var tag in tags) { <TopicChip Name="@tag.Name" /> }</span>
+                    }
+                </DataColumn>
+                <DataColumn Title="Status" SortBy="p => p.Status"><StatusPill Status="@Display.Project(context)" /></DataColumn>
+                <DataColumn Title="Inquiries" SortBy="p => CountFor(p)">@CountFor(context)</DataColumn>
+                <DataColumn Title="Updated" SortBy="p => p.UpdatedAt" DescendingFirst>
+                    <span class="text-text-secondary">@Display.Ago(context.UpdatedAt)</span>
+                </DataColumn>
+            </DataTable>
+        </Panel>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SignedInUser User { get; set; } = default!;
+
+    private List<Project>? projects;
+    private Dictionary<Guid, int> counts = [];
+    private bool loaded;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private int CountFor(Project project) => counts.GetValueOrDefault(project.Id);
+
+    private async Task LoadAsync()
+    {
+        loaded = false;
+        projects = (await Projects.GetProjectsWithTopicsAsync())?.Where(p => p.SupervisorId == User.Id).ToList();
+        counts = (await Inquiries.ListForSupervisorAsync(User.Id) ?? [])
+            .Where(i => i.ProjectId is not null).GroupBy(i => i.ProjectId!.Value).ToDictionary(g => g.Key, g => g.Count());
+        loaded = true;
+    }
+}
