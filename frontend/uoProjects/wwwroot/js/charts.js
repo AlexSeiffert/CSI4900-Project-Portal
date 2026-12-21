@@ -14,16 +14,33 @@ function percent(part, whole) {
   return whole ? `${Math.round((100 * part) / whole)}%` : '0%';
 }
 
+const NARROW = 560;
+
 function mount(el) {
   let entry = mounted.get(el);
   if (!entry) {
     const chart = echarts.init(el, null, { renderer: 'svg' });
-    const observer = new ResizeObserver(() => chart.resize());
-    observer.observe(el);
-    entry = { chart, observer };
+    entry = { chart, narrow: false, render: null };
+    entry.observer = new ResizeObserver(() => {
+      chart.resize();
+      const narrow = el.clientWidth < NARROW;
+      if (entry.render && narrow !== entry.narrow) {
+        entry.narrow = narrow;
+        entry.render(narrow);
+      }
+    });
+    entry.observer.observe(el);
     mounted.set(el, entry);
   }
   return entry.chart;
+}
+
+function responsive(el, render) {
+  mount(el);
+  const entry = mounted.get(el);
+  entry.render = render;
+  entry.narrow = el.clientWidth < NARROW;
+  render(entry.narrow);
 }
 
 const FONT = '"Work Sans", ui-sans-serif, system-ui, sans-serif';
@@ -58,9 +75,9 @@ function axis(extra = {}) {
   };
 }
 
-function legend(show) {
+function legend(show, narrow = false) {
   return show
-    ? { top: 0, left: 0, icon: 'circle', itemWidth: 8, itemHeight: 8, itemGap: 16, textStyle: { color: token('text-secondary'), fontSize: 12, fontFamily: FONT } }
+    ? { top: 0, left: 0, icon: 'circle', itemWidth: 8, itemHeight: 8, itemGap: narrow ? 12 : 16, textStyle: { color: token('text-secondary'), fontSize: narrow ? 11 : 12, fontFamily: FONT } }
     : { show: false };
 }
 
@@ -72,65 +89,79 @@ export function sankey(el, { nodes, links, labelRoom = 150, leftLabels = false }
   const colorOf = Object.fromEntries(nodes.map((n) => [n.name, color(n.color)]));
   const lastDepth = Math.max(...nodes.map((n) => n.depth));
 
-  mount(el).setOption(
-    {
-      ...shared,
-      tooltip: {
-        ...shared.tooltip,
-        trigger: 'item',
-        formatter: (p) =>
-          p.dataType === 'edge'
-            ? `${p.data.source} → ${p.data.target}<br><b style="font-size:15px">${p.data.value}</b>` +
-              `&nbsp;&nbsp;<span style="opacity:.7">${percent(p.data.value, valueOf[p.data.source])} of ${p.data.source}</span>`
-            : `${p.name}<br><b style="font-size:15px">${p.value}</b>`,
-      },
-      series: [
-        {
-          type: 'sankey',
-          animationDuration: shared.animationDuration,
-          animationEasing: shared.animationEasing,
-          left: leftLabels ? 190 : 0,
-          right: labelRoom,
-          top: 6,
-          bottom: 6,
-          nodeWidth: 14,
-          nodeGap: 14,
-          nodeAlign: 'left',
-          layoutIterations: 0,
-          draggable: false,
-          emphasis: { focus: 'adjacency' },
-          blur: { lineStyle: { opacity: 0.08 }, itemStyle: { opacity: 0.35 } },
-          label: {
-            position: 'right',
-            distance: 10,
-            formatter: (p) => `{name|${p.name}}  {value|${p.value}}`,
-            rich: {
-              name: { fontWeight: 600, fontSize: 13, color: token('text') },
-              value: { fontSize: 13, color: token('text-secondary') },
-            },
-          },
-          lineStyle: { curveness: 0.5 },
-          data: nodes.map((n) => ({
-            name: n.name, value: n.value, depth: n.depth, itemStyle: { color: colorOf[n.name], borderWidth: 0 },
-            label: leftLabels && n.depth === 0 ? { position: 'left' }
-              : n.depth === lastDepth ? { formatter: `{name|${n.name}}\n{value|${n.value}}` }
-              : undefined,
-          })),
-          links: links.map((l) => ({
-            source: l.source,
-            target: l.target,
-            value: l.value,
-            lineStyle:
-              l.color === 'gradient' ? { color: 'gradient', opacity: 0.5 }
-              : l.color === 'source' ? { color: colorOf[l.source], opacity: 0.35 }
-              : l.color === 'target' ? { color: colorOf[l.target], opacity: 0.4 }
-              : { color: color(l.color), opacity: 0.3 },
-          })),
+  responsive(el, (narrow) => {
+    const rightRoom = narrow ? 96 : labelRoom;
+    const leftRoom = narrow ? 104 : 190;
+    const size = narrow ? 11 : 13;
+    const nameStyle = {
+      fontWeight: 600, fontSize: size, color: token('text'),
+      ...(narrow ? { width: (leftLabels ? leftRoom : rightRoom) - 30, overflow: 'truncate' } : {}),
+    };
+    mount(el).setOption(
+      {
+        ...shared,
+        tooltip: {
+          ...shared.tooltip,
+          trigger: 'item',
+          formatter: (p) =>
+            p.dataType === 'edge'
+              ? `${p.data.source} → ${p.data.target}<br><b style="font-size:15px">${p.data.value}</b>` +
+                `&nbsp;&nbsp;<span style="opacity:.7">${percent(p.data.value, valueOf[p.data.source])} of ${p.data.source}</span>`
+              : `${p.name}<br><b style="font-size:15px">${p.value}</b>`,
         },
-      ],
-    },
-    true,
-  );
+        series: [
+          {
+            type: 'sankey',
+            animationDuration: shared.animationDuration,
+            animationEasing: shared.animationEasing,
+            left: leftLabels ? leftRoom : 0,
+            right: rightRoom,
+            top: 6,
+            bottom: 6,
+            nodeWidth: 14,
+            nodeGap: 14,
+            nodeAlign: 'left',
+            layoutIterations: 0,
+            draggable: false,
+            emphasis: { focus: 'adjacency' },
+            blur: { lineStyle: { opacity: 0.08 }, itemStyle: { opacity: 0.35 } },
+            label: {
+              position: 'right',
+              distance: 10,
+              formatter: (p) => `{name|${p.name}}  {value|${p.value}}`,
+              rich: {
+                name: nameStyle,
+                value: { fontSize: size, color: token('text-secondary') },
+              },
+            },
+            lineStyle: { curveness: 0.5 },
+            data: nodes.map((n) => ({
+              name: n.name, value: n.value, depth: n.depth, itemStyle: { color: colorOf[n.name], borderWidth: 0 },
+              label: leftLabels && n.depth === 0 ? { position: 'left' }
+                : n.depth === lastDepth ? { formatter: `{name|${n.name}}\n{value|${n.value}}` }
+                : undefined,
+            })),
+            links: links.map((l) => ({
+              source: l.source,
+              target: l.target,
+              value: l.value,
+              lineStyle:
+                l.color === 'gradient' ? { color: 'gradient', opacity: 0.5 }
+                : l.color === 'source' ? { color: colorOf[l.source], opacity: 0.35 }
+                : l.color === 'target' ? { color: colorOf[l.target], opacity: 0.4 }
+                : { color: color(l.color), opacity: 0.3 },
+            })),
+          },
+        ],
+      },
+      true,
+    );
+  });
+}
+
+function narrowed(categoryAxis, horizontal, narrow) {
+  if (!narrow || !horizontal) return categoryAxis;
+  return { ...categoryAxis, axisLabel: { ...categoryAxis.axisLabel, fontSize: 11, width: 84, overflow: 'truncate' } };
 }
 
 export function bars(el, { categories, series, horizontal = false, stacked = false, unit = '', max, legend: showLegend, barWidth, links }) {
@@ -153,11 +184,11 @@ export function bars(el, { categories, series, horizontal = false, stacked = fal
     });
   }
 
-  chart.setOption(
+  responsive(el, (narrow) => chart.setOption(
     {
       ...shared,
-      legend: legend(withLegend),
-      grid: { left: 0, right: 18, top: withLegend ? 34 : 8, bottom: 0, containLabel: true },
+      legend: legend(withLegend, narrow),
+      grid: { left: 0, right: narrow ? 10 : 18, top: withLegend ? (narrow && series.length > 3 ? 62 : 34) : 8, bottom: 0, containLabel: true },
       tooltip: {
         ...shared.tooltip,
         trigger: 'axis',
@@ -165,8 +196,8 @@ export function bars(el, { categories, series, horizontal = false, stacked = fal
         formatter: (items) =>
           `<b>${items[0].axisValue}</b><br>` + items.map((i) => `${dot(i.color)}${i.seriesName} <b>${i.value}${unit}</b>`).join('<br>'),
       },
-      xAxis: horizontal ? valueAxis : categoryAxis,
-      yAxis: horizontal ? categoryAxis : valueAxis,
+      xAxis: horizontal ? valueAxis : narrowed(categoryAxis, false, narrow),
+      yAxis: horizontal ? narrowed(categoryAxis, true, narrow) : valueAxis,
       series: series.map((s, index) => s.type === 'line' ? {
         name: s.name,
         type: 'line',
@@ -194,7 +225,7 @@ export function bars(el, { categories, series, horizontal = false, stacked = fal
       }),
     },
     true,
-  );
+  ));
 }
 
 export function donut(el, { segments, caption = '' }) {

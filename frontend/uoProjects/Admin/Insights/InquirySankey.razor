@@ -5,8 +5,6 @@
 }
 else
 {
-    <div class="-mx-1 overflow-x-auto px-1">
-        <EChart Kind="sankey" Data="data" Height="320" Class="min-w-155"
-                Label="@($"Of {Total} inquiries, {Matched} accepted, {Closed} closed and {Open} are still open.")" />
-    </div>
+    <EChart Kind="sankey" Data="data" Height="320"
+            Label="@($"Of {Total} inquiries, {Matched} accepted, {Closed} closed and {Open} are still open.")" />
 }
