@@ -12,7 +12,7 @@
         {
             <DataTable Items="inquiries" PageSize="15" ExportName="inquiries" SortedBy="Received" Empty="No inquiries yet.">
                 <DataColumn Title="Students" SortBy="i => Display.Students(i)" Class="min-w-48">
-                    <a class="font-semibold hover:text-focus hover:underline @(Display.Unavailable(context) ? "text-text-faint line-through" : null)" href="@($"supervisor-home/inquiries/{context.Id}")">@Display.Students(context)</a>
+                    <a class="font-semibold hover:text-focus hover:underline @(Display.Unavailable(context) ? "text-text-faint line-through" : null)" title="@string.Join(", ", StudentNames(context))" href="@($"supervisor-home/inquiries/{context.Id}")">@Display.Students(context)</a>
                 </DataColumn>
                 <DataColumn Title="Project" SortBy="i => TitleOf(i)" Class="min-w-56 max-w-80 whitespace-normal">@TitleOf(context)</DataColumn>
                 <DataColumn Title="Message" Class="min-w-64 max-w-96 whitespace-normal" Export="i => i.Message">
@@ -52,4 +52,8 @@
 
     private string TitleOf(Inquiry inquiry) =>
         inquiry.ProjectId is { } id && titles.TryGetValue(id, out var title) ? title : "General inquiry";
+
+    private static IEnumerable<string> StudentNames(Inquiry inquiry) => (inquiry.Members ?? [])
+        .Select(member => string.IsNullOrWhiteSpace(member.DisplayName) ? "Name unavailable" : member.DisplayName)
+        .Order(StringComparer.CurrentCultureIgnoreCase);
 }

@@ -4,6 +4,29 @@ namespace uoProjects.Services;
 
 public class ProjectsService(HttpClient httpClient, NotificationService notifications) : HttpBaseService(httpClient, notifications)
 {
+    public Task<CataloguePage?> CatalogueAsync(ReadRequest q, IEnumerable<Guid>? topics = null, ProjectStatus? status = null,
+        Guid? supervisorId = null, CancellationToken ct = default, bool? taken = null)
+    {
+        var path = $"api/v1/projects/catalogue?page={q.Page}&pageSize={q.PageSize}&search={Uri.EscapeDataString(q.Search)}&sort={Uri.EscapeDataString(q.Sort)}&descending={q.Descending}";
+        if (taken is not null) path += $"&taken={taken}";
+        if (status is not null)
+        {
+            path += $"&status={status}";
+        }
+
+        if (supervisorId is not null)
+        {
+            path += $"&supervisorId={supervisorId}";
+        }
+
+        foreach (var topic in topics ?? [])
+        {
+            path += $"&topicIds={topic}";
+        }
+
+        return GetAsync<CataloguePage>(path, "Could not load projects.", ct);
+    }
+
     public Task<List<Project>?> GetProjectsAsync(CancellationToken cancellationToken = default)
     {
         return GetAsync<List<Project>>("api/v1/projects", "An error occurred when fetching projects.", cancellationToken);
@@ -33,9 +56,9 @@ public class ProjectsService(HttpClient httpClient, NotificationService notifica
         return GetAsync<List<Project>>("api/v1/projects?includeTopics=true", "Could not load projects and topics.");
     }
 
-    public Task<Project?> GetProjectAsync(Guid id)
+    public Task<Project?> GetProjectAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        return GetAsync<Project>($"api/v1/projects/{id}", "Could not load the project.");
+        return GetAsync<Project>($"api/v1/projects/{id}", "Could not load the project.", cancellationToken);
     }
 
     public Task<Project?> CreateAsync(UpdateProject request)

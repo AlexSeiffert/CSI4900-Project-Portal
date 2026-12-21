@@ -1,0 +1,62 @@
+@namespace uoProjects.Admin
+@inject PortalReadService Reads
+@inject SupervisorsService Supervisors
+@inject NavigationManager Nav
+
+@if (Current == "insights")
+{
+    <LiveInsights BasePath="@BasePath" />
+}
+else if (Current == "students")
+{
+    <PagedTable TItem="StudentRow" Read="ReadStudents" ExportName="students" SearchPlaceholder="Search students"
+                InitialFilter="@InitialFilter" Filters="StudentFilters">
+        <DataColumn Title="Name" SortBy="s => s.DisplayName"><a class="font-semibold hover:text-focus hover:underline" href="@($"{BasePath}/students/{context.UserId}")">@context.DisplayName</a></DataColumn>
+        <DataColumn Title="Progress" SortBy="s => s.Stage" Export="s => Display.Stage(s.Stage).Label" DescendingFirst><StatusPill Status="@Display.Stage(context.Stage)" /></DataColumn>
+        <DataColumn Title="Inquiries" SortBy="s => s.InquiryCount" DescendingFirst>@context.InquiryCount</DataColumn>
+        <DataColumn Title="Last activity" SortBy="s => s.LastActivity" DescendingFirst><span class="text-text-secondary">@(context.LastActivity is { } at ? Display.Ago(at) : "None")</span></DataColumn>
+    </PagedTable>
+}
+else if (Current == "supervisors")
+{
+    <PagedTable TItem="SupervisorRow" @ref="supervisorTable" Read="ReadSupervisors" ExportName="supervisors" SearchPlaceholder="Search supervisors"
+                InitialFilter="@InitialFilter" Filters="SupervisorFilters" EmailColumns="Emails">
+        <DataColumn Title="Name" SortBy="s => s.DisplayName"><a class="font-semibold hover:text-focus hover:underline" href="@($"{BasePath}/supervisors/{context.UserId}")">@context.DisplayName</a><span class="block text-xs text-text-secondary">@context.ContactEmail</span></DataColumn>
+        <DataColumn Title="Projects" SortBy="s => s.ProjectCount" DescendingFirst>@context.ProjectCount</DataColumn>
+        <DataColumn Title="Inquiries" SortBy="s => s.InquiryCount" DescendingFirst>@context.InquiryCount</DataColumn>
+        <DataColumn Title="Open 7+ days" SortBy="s => s.StaleCount" DescendingFirst>@context.StaleCount</DataColumn>
+        <DataColumn TItem="SupervisorRow" Title="Match rate" SortBy="s => s.MatchRate" Export="RateText" DescendingFirst>
+            @if (context.MatchRate is { } rate) { <RingMeter Value="rate" Title="Share of their inquiries that ended in a match" /> }
+            else { <span class="text-text-secondary">No inquiries</span> }
+        </DataColumn>
+        <DataColumn Title="Accepting" SortBy="s => s.AcceptingInquiries" DescendingFirst><Switch On="context.AcceptingInquiries" Label="@($"{context.DisplayName} is accepting inquiries")" Disabled="@(busy == context.UserId)" OnToggle="on => SetAcceptingAsync(context, on)" /></DataColumn>
+    </PagedTable>
+}
+
+@code {
+    [Parameter] public string Current { get; set; } = "insights";
+    [Parameter] public string BasePath { get; set; } = "/admin-home";
+    private PagedTable<SupervisorRow>? supervisorTable;
+    private Guid? busy;
+    private static string RateText(SupervisorRow row) => row.MatchRate is { } r ? $"{Math.Round(r * 100)}%" : "";
+    private string InitialFilter => System.Web.HttpUtility.ParseQueryString(new Uri(Nav.Uri).Query)["filter"] ?? "all";
+    private static readonly IReadOnlyList<(string, string)> StudentFilters = [("all", "All"), ("not-started", "No inquiries"), ("sent", "Sent"), ("matched", "Accepted"), ("closed", "Closed")];
+    private static readonly IReadOnlyList<(string, string)> SupervisorFilters = [("all", "All"), ("accepting", "Accepting"), ("paused", "Paused"), ("stale", "Open 7+ days")];
+    private static readonly IReadOnlyList<EmailColumn<SupervisorRow>> Emails = [new("Email", s => s.ContactEmail)];
+    private Task<ReadPage<StudentRow>?> ReadStudents(ReadRequest q, CancellationToken ct) => Reads.PageAsync<StudentRow>("students", q, ct);
+    private Task<ReadPage<SupervisorRow>?> ReadSupervisors(ReadRequest q, CancellationToken ct) => Reads.PageAsync<SupervisorRow>("supervisors", q, ct);
+    private async Task SetAcceptingAsync(SupervisorRow row, bool accepting)
+    {
+        if (busy is not null) return;
+        busy = row.UserId;
+        try
+        {
+            var record = await Reads.RecordAsync("supervisors", row.UserId);
+            if (record?.Supervisor is not { } full) return;
+            if (await Supervisors.UpdateAsync(full.UserId, new(full.DisplayName, full.ContactEmail, full.AboutMe,
+                full.ExternalUrl, accepting, [.. (full.TopicInterests ?? []).Select(t => t.Id)])) is not null && supervisorTable is not null)
+                await supervisorTable.ReloadAsync();
+        }
+        finally { busy = null; }
+    }
+}

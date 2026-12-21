@@ -72,14 +72,19 @@ public class InquiryRepositoryTests
     }
 
     [Fact]
-    public async Task GetInquiriesBySupervisorId_ReturnsOnlyMatches()
+    public async Task GetInquiriesBySupervisorId_ReturnsOnlyMatchesWithStudentNames()
     {
         await using var context = await RepositoryTestContext.CreateAsync();
         var repository = new InquiryRepository(context.Db);
+        context.Db.InquiryMembers.Add(new InquiryMember { InquiryId = context.Inquiry.Id, StudentId = context.OtherStudent.UserId });
+        await context.Db.SaveChangesAsync();
+        context.Db.ChangeTracker.Clear();
 
         var result = Assert.Single(await repository.GetInquiriesBySupervisorId(context.Supervisor.UserId));
 
         Assert.Equal(context.Inquiry.Id, result.Id);
+        Assert.Equal(new[] { "Alex", "Zoe" }, result.Members.Select(m => m.Student.DisplayName).Order());
+        Assert.Empty(context.Db.ChangeTracker.Entries());
     }
 
     [Fact]

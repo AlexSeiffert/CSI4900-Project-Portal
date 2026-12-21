@@ -1,4 +1,5 @@
 @namespace uoProjects.Inquiries
+@implements IDisposable
 @inject InquiriesService Inquiries
 @inject IDialogService Dialogs
 
@@ -67,6 +68,10 @@ else
     [Parameter, EditorRequired] public Guid InquiryId { get; set; }
 
     private Inquiry? inquiry;
+    private CancellationTokenSource? pending;
+    private bool disposed;
+    private int version;
+    private Guid? parameterId;
     private bool loaded;
     private bool busy;
 
@@ -84,30 +89,69 @@ else
     private string MatchedDescription =>
         $"Accepted by {(inquiry!.Members ?? []).Count(m => m.Response == InquiryResponse.Accepted)} student(s). Contact them to take it from here.";
 
-    protected override Task OnParametersSetAsync() => LoadAsync();
+    protected override Task OnParametersSetAsync()
+    {
+        if (parameterId == InquiryId) return Task.CompletedTask;
+        parameterId = InquiryId;
+        return LoadAsync();
+    }
 
     private async Task LoadAsync()
     {
-        inquiry = await Inquiries.GetAsync(InquiryId);
-        loaded = true;
+        pending?.Cancel();
+        pending?.Dispose();
+        pending = new CancellationTokenSource();
+        var token = pending.Token;
+        var current = ++version;
+        var id = InquiryId;
+        inquiry = null;
+        loaded = false;
+        try
+        {
+            var result = await Inquiries.GetAsync(id, token);
+            if (disposed || current != version || id != InquiryId) return;
+            inquiry = result;
+            loaded = true;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
+    public void Dispose()
+    {
+        disposed = true;
+        pending?.Cancel();
+        pending?.Dispose();
     }
 
     private async Task OfferAsync()
     {
+        if (disposed || busy || inquiry?.Id != InquiryId) return;
+        var id = inquiry.Id;
         busy = true;
-        inquiry = await Inquiries.OfferAsync(InquiryId) ?? inquiry;
-        busy = false;
+        try
+        {
+            var result = await Inquiries.OfferAsync(id);
+            if (!disposed && inquiry?.Id == id && InquiryId == id) inquiry = result ?? inquiry;
+        }
+        finally { busy = false; }
     }
 
     private async Task CloseAsync()
     {
+        if (disposed || busy || inquiry?.Id != InquiryId) return;
+        var id = inquiry.Id;
         if (await Dialogs.ConfirmAsync("Close this inquiry?", "The students will see it as closed with no match.",
                 confirmText: "Close") != true)
         {
             return;
         }
+        if (disposed || inquiry?.Id != id || InquiryId != id) return;
         busy = true;
-        inquiry = await Inquiries.CloseAsync(InquiryId) ?? inquiry;
-        busy = false;
+        try
+        {
+            var result = await Inquiries.CloseAsync(id);
+            if (!disposed && inquiry?.Id == id && InquiryId == id) inquiry = result ?? inquiry;
+        }
+        finally { busy = false; }
     }
 }

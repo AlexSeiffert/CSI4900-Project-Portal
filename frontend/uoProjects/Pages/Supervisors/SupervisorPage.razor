@@ -1,4 +1,5 @@
 @namespace uoProjects.Pages
+@implements IDisposable
 @inject AuthSession Auth
 @page "/supervisors/{Id:guid}"
 @inject SupervisorsService Supervisors
@@ -28,10 +29,14 @@
                 @if (projects is null) { <ErrorState Message="Could not load projects." OnRetry="LoadProjectsAsync" /> }
                 else
                 {
-                    <DataTable Items="projects.Where(p => p.SupervisorId == Id)" PageSize="10" Empty="No projects listed.">
+                    <DataTable Items="projects.Items.Select(r => r.Project)" Exportable="false" Empty="No projects listed.">
                         <DataColumn Title="Project" SortBy="p => p.Title"><a class="font-semibold hover:text-focus hover:underline" href="@($"projects/{context.Id}")">@context.Title</a></DataColumn>
                         <DataColumn Title="Status" SortBy="p => p.Status"><StatusPill Status="@Display.Project(context)" /></DataColumn>
                     </DataTable>
+                    <nav class="flex justify-end gap-3" aria-label="Supervisor project pages">
+                        <MudButton Disabled="@(projectPage == 1)" OnClick="() => MoveProjectsAsync(projectPage - 1)">Previous</MudButton>
+                        <MudButton Disabled="@(projectPage * 10 >= projects.Total)" OnClick="() => MoveProjectsAsync(projectPage + 1)">Next</MudButton>
+                    </nav>
                 }
             </Panel>
         </div>
@@ -41,16 +46,40 @@
     private bool student;
     [Parameter] public Guid Id { get; set; }
     private Supervisor? supervisor;
-    private List<Project>? projects;
+    private CataloguePage? projects;
+    private int projectPage = 1;
     private bool loaded;
-    protected override Task OnParametersSetAsync() => LoadAsync();
+    private Guid? loadedId;
+    private CancellationTokenSource? pending;
+    protected override Task OnParametersSetAsync()
+    {
+        if (loadedId == Id) return Task.CompletedTask;
+        loadedId = Id;
+        projectPage = 1;
+        return LoadAsync();
+    }
     private async Task LoadAsync()
     {
-        student = (await Auth.GetUserAsync())?.Role == "student";
+        pending?.Cancel();
+        pending?.Dispose();
+        pending = new CancellationTokenSource();
+        var token = pending.Token;
+        var id = Id;
         loaded = false;
-        supervisor = await Supervisors.GetAsync(Id);
-        await LoadProjectsAsync();
-        loaded = true;
+        try
+        {
+            student = (await Auth.GetUserAsync())?.Role == "student";
+            var profile = await Supervisors.GetAsync(id, token);
+            var page = await Projects.CatalogueAsync(new(Page: projectPage, PageSize: 10, Sort: "Project"), supervisorId: id, ct: token);
+            token.ThrowIfCancellationRequested();
+            if (Id != id) return;
+            supervisor = profile;
+            projects = page;
+            loaded = true;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
     }
-    private async Task LoadProjectsAsync() { projects = await Projects.GetProjectsAsync(); }
+    private Task LoadProjectsAsync() => LoadAsync();
+    private async Task MoveProjectsAsync(int page) { projectPage = page; await LoadAsync(); }
+    public void Dispose() { pending?.Cancel(); pending?.Dispose(); }
 }

@@ -4,7 +4,7 @@
 <PageTitle>New request · uoProjects</PageTitle>
 <RoleGate Role="student" Context="user">
     <SiteShell Current="home">
-        <RequestComposer ProjectId="ProjectId" User="user" />
+        <RequestComposer @key="@((user.Id, ProjectId))" ProjectId="ProjectId" User="user" />
     </SiteShell>
 </RoleGate>
 

@@ -68,6 +68,7 @@ public class ProjectRepository(ApplicationDbContext db) : IProjectRepository
         {
             Project = project,
             Supervisor = project.Supervisor.DisplayName,
+            SupervisorEmail = project.Supervisor.ContactEmail,
             Inquiries = project.Inquiries.Count,
             Saves = saves.Count(saved => EF.Property<Guid>(saved, "project_id") == project.Id)
         });
@@ -95,7 +96,7 @@ public class ProjectRepository(ApplicationDbContext db) : IProjectRepository
                 CreatedAt = row.Project.CreatedAt,
                 UpdatedAt = row.Project.UpdatedAt,
                 Topics = row.Project.Topics.Select(topic => new API.DTOs.Topic { Id = topic.Id, Name = topic.Name }).ToList()
-            }, row.Supervisor, row.Inquiries, row.Saves))
+            }, row.Supervisor, row.Inquiries, row.Saves, row.SupervisorEmail))
             .ToListAsync(cancellationToken);
 
         return new API.DTOs.ProjectPage(items, total, statusCounts);
@@ -242,6 +243,13 @@ public class ProjectRepository(ApplicationDbContext db) : IProjectRepository
     {
         try
         {
+            if (_db.Database.IsNpgsql())
+            {
+                return await _db.Projects
+                    .Where(project => archived ? project.Status != ProjectStatus.Archived : project.Status == ProjectStatus.Archived)
+                    .ExecuteUpdateAsync(update => update.SetProperty(project => project.Status,
+                        archived ? ProjectStatus.Archived : ProjectStatus.Available), cancellationToken);
+            }
             var projects = await _db.Projects
                 .Where(project => archived ? project.Status != ProjectStatus.Archived : project.Status == ProjectStatus.Archived)
                 .ToListAsync(cancellationToken);
@@ -305,7 +313,7 @@ public class ProjectRepository(ApplicationDbContext db) : IProjectRepository
     {
         return _db.Projects.Include(project => project.Supervisor)
             .Include(project => project.Topics)
-            .Include(project => project.Inquiries)
+            .Include(project => project.Inquiries).ThenInclude(inquiry => inquiry.Members)
             .AsSplitQuery();
     }
 }

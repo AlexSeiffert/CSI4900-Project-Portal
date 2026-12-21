@@ -61,14 +61,14 @@ public class ApiExceptionHandler(IProblemDetailsService problems, ILogger<ApiExc
             RepositoryException repository => repository.Type,
             ValidationException => ErrorType.Validation,
             OperationCanceledException => ErrorType.Cancelled,
-            _ => ErrorType.Unexpected
+            _ => DatabaseErrors.Classify(exception)
         };
 
         return type switch
         {
             ErrorType.Validation => new ValidationProblemDetails(new Dictionary<string, string[]>
             {
-                ["request"] = [exception.Message]
+                ["request"] = [exception is ServiceException or ValidationException ? exception.Message : "The supplied data is invalid."]
             })
             {
                 Status = StatusCodes.Status400BadRequest,

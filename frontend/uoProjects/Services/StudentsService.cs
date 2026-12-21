@@ -9,9 +9,9 @@ public class StudentsService(HttpClient httpClient, NotificationService notifica
         return GetAsync<List<Student>>("api/v1/students", "Could not load students.");
     }
 
-    public Task<Student?> GetAsync(Guid id)
+    public Task<Student?> GetAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        return GetAsync<Student>($"api/v1/students/{id}", "Could not load the student.");
+        return GetAsync<Student>($"api/v1/students/{id}", "Could not load the student.", cancellationToken);
     }
 
     public Task<Student?> UpdateAsync(Guid id, UpdateStudent request)

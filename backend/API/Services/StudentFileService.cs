@@ -17,7 +17,10 @@ public class StudentFileService(ApplicationDbContext db, IAttachmentStorage stor
     public async Task<DTOs.SignedUrl> Upload(Guid studentId, CreateUploadUrl request, CancellationToken ct)
     {
         if (request.Kind is not { } kind || !Enum.IsDefined(kind))
+        {
             throw ServiceException.Validation(nameof(Upload), "Choose résumé or transcript.");
+        }
+
         var path = $"{studentId}/profile/{kind.ToString().ToLowerInvariant()}-{Guid.NewGuid():N}.pdf";
         return new(await storage.CreateUploadUrl(path, ct), path);
     }
@@ -26,11 +29,24 @@ public class StudentFileService(ApplicationDbContext db, IAttachmentStorage stor
     {
         if (request.Kind is not { } kind || !Enum.IsDefined(kind) || request.MimeType != "application/pdf" ||
             request.SizeBytes is < 1 or > RegisterAttachment.MaxSizeBytes)
+        {
             throw ServiceException.Validation(nameof(Register), "Choose a PDF of at most 2 MB.");
+        }
+
         var prefix = $"{studentId}/profile/{kind.ToString().ToLowerInvariant()}-";
         if (!request.StoragePath.StartsWith(prefix, StringComparison.Ordinal) || !request.StoragePath.EndsWith(".pdf", StringComparison.Ordinal) ||
             !Guid.TryParseExact(request.StoragePath[prefix.Length..^4], "N", out _))
+        {
             throw ServiceException.Validation(nameof(Register), "Use the path returned by the upload endpoint.");
+        }
+
+        if (db.Database.IsNpgsql())
+        {
+            var registered = await db.StudentFiles.FromSqlInterpolated(
+                $"select * from public.register_student_file({request.StoragePath}, {kind}, {request.MimeType}, {request.SizeBytes})")
+                .AsNoTracking().ToListAsync(ct);
+            return Dto(registered.Single());
+        }
         var file = await db.StudentFiles.SingleOrDefaultAsync(f => f.StudentId == studentId && f.Kind == kind, ct);
         if (file is null)
         {
@@ -65,11 +81,17 @@ public class StudentFileService(ApplicationDbContext db, IAttachmentStorage stor
     {
         var inquiry = await db.Inquiries.AsNoTracking().Include(i => i.Members).SingleOrDefaultAsync(i => i.Id == inquiryId, ct);
         if (caller.IsAdmin || inquiry is null)
+        {
             throw ServiceException.NotFound(nameof(RequireInquiry), "Request not found.");
+        }
+
         var participating = caller.Id == inquiry.StudentId || inquiry.Members.Any(m => m.StudentId == caller.Id);
         var receiving = caller.Id == inquiry.SupervisorId && inquiry.Status != InquiryStatus.Draft;
         if (!participating && !receiving)
+        {
             throw ServiceException.NotFound(nameof(RequireInquiry), "Request not found.");
+        }
+
         return inquiry;
     }
 

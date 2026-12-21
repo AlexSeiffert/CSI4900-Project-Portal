@@ -12,7 +12,7 @@ and use `~/.bashrc` with `mise activate bash`; see the [mise install docs](https
 brew install mise
 echo 'eval "$(mise activate zsh)"' >> ~/.zshrc && source ~/.zshrc
 mise install            # run in the repo root
-dotnet --version        # 10.0.402
+dotnet --version        # 10.0.405
 ```
 
 Then create `.env` in the repo root (gitignored; ask a teammate for the values). mise loads it whenever you're in the repo.
@@ -154,7 +154,7 @@ Every path starts with `/api/v1`.
 | GET | `/inquiries` | List the inquiries you're part of (admins: all), each with its members | 200 |
 | GET | `/inquiries/<id>` | One inquiry with its creator, supervisor, project, members (with emails) and attachments | 200 |
 | GET | `/inquiries/students/<student id>` | The inquiries a student is a member of | 200 |
-| GET | `/inquiries/supervisors/<supervisor id>` | Inquiries sent to a supervisor | 200 |
+| GET | `/inquiries/supervisors/<supervisor id>` | Inquiries sent to a supervisor, including attached student names | 200 |
 | GET | `/inquiries/projects/<project id>` | Inquiries about a project | 200 |
 | POST | `/inquiries` | Save a request to an available project or accepting supervisor with its complete group (students only) | 201 |
 | PUT | `/inquiries/<id>` | Replace the message and partner emails on an unsent request; target stays fixed (creator only) | 200 |
@@ -235,6 +235,8 @@ require the departing student to read the inquiry after their access has been re
 
 Apply the files in `db/migrations` in filename order, each in its own transaction, before deploying the API and frontend. `0015` holds the whole inquiry workflow: permanent acceptances ("commitments"), request keys, send confirmation, offer and response rules, and the `taken_project_ids()` lookup that marks a project `taken`. The `ineligible` response value comes from `0009`. Existing accepted memberships become commitments with an unknown acceptance time, and conflicting historical acceptances stop the migration so you can fix them by hand.
 
+`0018` verifies stored PDF metadata and atomically registers profile documents before replacement.
+
 ## 5. Tests
 
 ```sh
@@ -276,8 +278,8 @@ member from an offered, matched, or closed inquiry; the response function can re
 
 ## 7. Code layout
 
-- Requests go `Controller → Service → Repository` ([Controllers](API/Controllers), [Services](API/Services),
-  [Repositories](API/Repositories)); response shapes are in [DTOs](API/DTOs).
+- Writes go `Controller → Service → Repository` ([Controllers](API/Controllers), [Services](API/Services),
+  [Repositories](API/Repositories)); response shapes are in [DTOs](API/DTOs). Purpose-built catalogue and admin reads use direct EF projections in `PortalReadService`.
 - Errors become the codes above in [ApiExceptionHandler](API/Middleware/ApiExceptionHandler.cs).
 - Logins are Supabase tokens; in Development the `X-Dev-User-Id` header also works ([Auth](API/Auth)). The caller's
   id is passed to Postgres, whose row level security rules in [db/migrations](../db/migrations) decide what each user
@@ -288,6 +290,29 @@ member from an offered, matched, or closed inquiry; the response function can re
 
 The Blazor WebAssembly app sends Supabase bearer tokens to the API. Set `Cors__AllowedOrigins__0` (and subsequent indexed entries if needed) to the exact deployed frontend origins. The development configuration allows port 5270 on localhost and 127.0.0.1.
 
-The admin project UI can assign or change a project’s supervisor through the existing project write endpoints. The admin dashboard uses `GET /api/v1/saved-projects/counts` for aggregate saves by project.
+The admin project UI can assign or change a project’s supervisor through the existing project write endpoints. Dashboard reads use the admin-authorized `/api/v1/admin` endpoints; record detail pages load their related tables separately.
 
 The admin Projects table uses `GET /api/v1/projects/page`. It accepts `page`, `pageSize` (1–100), `search`, `topicId`, `status`, `sort`, and `descending`. It returns project rows with topic tags, supervisor names, inquiry and save counts, a filtered total, and overall status counts.
+
+
+### Paged reads and dashboard aggregates
+
+`GET /api/v1/projects/catalogue` is available to authenticated users. It accepts `page` (default 1), `pageSize` (default 10, maximum 100), `search`, repeated `topicIds`, `status`, `taken`, `supervisorId`, `sort` (`Project`, `Supervisor`, `Status`), and `descending`. Search covers titles, descriptions, supervisor names, and topic names. Topic selection matches any selected topic. The derived `taken` filter selects projects with accepted memberships, independently of their listing status. Student bookmarks are ordered before unsaved projects across pages and sort orders. The response contains `items` (project DTO, supervisor name, and caller bookmark flag), `total`, and catalogue topic options.
+
+All `/api/v1/admin` routes require the Admin policy:
+
+| Route | Response |
+| --- | --- |
+| `/summary` | Dashboard totals and a UTC generation timestamp |
+| `/insights/inquiries`, `/insights/projects`, `/insights/supervisors`, `/insights/topics` | Aggregated chart data; no full entity datasets |
+| `/students`, `/supervisors` | Paged display rows, filtered total, and overall filter counts |
+| `/inquiries`, `/projects`, `/saved-projects` | Paged related rows, scoped with `studentId`, `supervisorId`, or `projectId` |
+| `/students/{id}`, `/supervisors/{id}`, `/projects/{id}` | Selected record, topics, and summary statistics |
+
+Admin lists accept `page`, `pageSize` (default 25, maximum 100), `sort`, and `descending`. Student and supervisor lists also accept `search` and `filter`. Sort keys match the table column labels; equal values use the record ID as a stable tie-breaker. Exports request pages of 100 rows. PostgreSQL bulk archive operations use a set-based update and retain database triggers and row-level security.
+
+Profile registration calls `register_student_file` in migration `0018`. It checks the authenticated student's path, the private storage object's existence, MIME type and actual size before replacing metadata. Invalid or missing objects leave the previous document intact. Concurrent registrations are serialized by the unique student/kind upsert; the last successful registration is current and the file ID is preserved. Download policies do not grant access to unregistered or replaced objects.
+
+`Database:Provider=InMemory` is supported only in Development and Testing. PostgreSQL is required in other environments. InMemory supports deterministic application tests and sample data; storage verification, SQL constraints, RLS and concurrency semantics remain PostgreSQL responsibilities. Database exceptions from repositories and direct EF operations use the same safe problem-details classification.
+
+The .NET SDK is pinned in `.tool-versions`. CI restores with transitive NuGet auditing and rejects high and critical vulnerability warnings. Deployed .NET runtimes must also receive the corresponding security updates.

@@ -53,7 +53,7 @@ public class StudentRepository(ApplicationDbContext db) : IStudentRepository
     private IQueryable<Student> StudentWithRelations()
     {
         return _db.Students.Include(student => student.TopicInterests)
-            .Include(student => student.Inquiries)
+            .Include(student => student.Inquiries).ThenInclude(inquiry => inquiry.Members)
             .Include(student => student.SavedProjects)
             .AsSplitQuery();
     }

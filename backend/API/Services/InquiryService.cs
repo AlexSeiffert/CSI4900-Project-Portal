@@ -51,11 +51,20 @@ public class InquiryService(IInquiryRepository repository, IProjectRepository pr
     public async Task<DTOs.Inquiry> CreateInquiry(CreateInquiry request, CancellationToken cancellationToken = default)
     {
         if (request.RequestKey is not { } key || key == Guid.Empty)
+        {
             throw ServiceException.Validation(nameof(CreateInquiry), "A request key is required.");
+        }
+
         if (await _repository.FindByRequestKey(request.StudentId, key, cancellationToken) is { } existing)
+        {
             return await ToDetail(existing, new Caller(request.StudentId), cancellationToken);
+        }
+
         if (request.ProjectId.HasValue == request.SupervisorId.HasValue)
+        {
             throw ServiceException.Validation(nameof(CreateInquiry), "Choose a project or a supervisor.");
+        }
+
         Project? project = null;
         var supervisorId = request.SupervisorId;
         if (request.ProjectId is { } projectId)
@@ -63,15 +72,23 @@ public class InquiryService(IInquiryRepository repository, IProjectRepository pr
             project = await _projects.GetProjectForInquiry(projectId, cancellationToken)
                 ?? throw ServiceException.Validation(nameof(CreateInquiry), "The project does not exist.");
             if (project.Status != ProjectStatus.Available)
+            {
                 throw ServiceException.Validation(nameof(CreateInquiry), "This project is not available.");
+            }
+
             if ((await _projects.GetTakenProjectIds(cancellationToken)).Contains(projectId))
+            {
                 throw ServiceException.Validation(nameof(CreateInquiry), "A student has already accepted this project.");
+            }
             supervisorId = project.SupervisorId;
         }
         var supervisor = project?.Supervisor ?? await supervisors.GetSupervisorForInquiry(supervisorId!.Value, cancellationToken)
             ?? throw ServiceException.Validation(nameof(CreateInquiry), "The supervisor does not exist.");
         if (!supervisor.AcceptingInquiries)
+        {
             throw ServiceException.Validation(nameof(CreateInquiry), "This supervisor is not accepting inquiries.");
+        }
+
         var memberIds = await ResolveMembers(request, cancellationToken);
         var message = string.IsNullOrWhiteSpace(request.Message) ? null : request.Message.Trim();
 
@@ -93,21 +110,35 @@ public class InquiryService(IInquiryRepository repository, IProjectRepository pr
     {
         var maxMembers = (await _settings.GetSettings(cancellationToken)).MaxGroupSize;
         if (request.PartnerEmails is null || request.PartnerEmails.Count >= maxMembers)
+        {
             throw ServiceException.Validation(nameof(CreateInquiry), $"A request can have at most {maxMembers} students.");
+        }
+
         var ids = new List<Guid> { request.StudentId };
         foreach (var email in request.PartnerEmails)
         {
             if (string.IsNullOrWhiteSpace(email) || !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email.Trim()))
+            {
                 throw ServiceException.Validation(nameof(CreateInquiry), "Enter a valid partner email.");
+            }
+
             var id = await _repository.FindStudentIdByEmail(email.Trim(), cancellationToken)
                 ?? throw ServiceException.Validation(nameof(CreateInquiry), "No student is registered with that email.");
             if (ids.Contains(id))
+            {
                 throw ServiceException.Validation(nameof(CreateInquiry), "Choose distinct partners other than yourself.");
+            }
+
             ids.Add(id);
         }
         foreach (var id in ids.Where(id => existingMemberIds?.Contains(id) != true))
+        {
             if (await _repository.IsCommitted(id, cancellationToken))
+            {
                 throw ServiceException.Validation(nameof(CreateInquiry), "A student in this group has already accepted a project.");
+            }
+        }
+
         return ids;
     }
 
@@ -115,9 +146,15 @@ public class InquiryService(IInquiryRepository repository, IProjectRepository pr
     {
         var inquiry = await Require(inquiryId, caller, nameof(UpdateDraft), cancellationToken);
         if (caller.Id != inquiry.StudentId || inquiry.Status != InquiryStatus.Draft)
+        {
             throw ServiceException.Forbidden(nameof(UpdateDraft), "Only the creator can edit an unsent request.");
+        }
+
         if (request.ProjectId != inquiry.ProjectId || request.SupervisorId != (inquiry.ProjectId is null ? inquiry.SupervisorId : null))
+        {
             throw ServiceException.Validation(nameof(UpdateDraft), "The request target cannot change.");
+        }
+
         request.StudentId = caller.Id;
         var ids = await ResolveMembers(request, cancellationToken, inquiry.Members.Select(m => m.StudentId).ToList());
         await _repository.UpdateDraft(inquiry, request.Message?.Trim(), ids, cancellationToken);
@@ -149,7 +186,10 @@ public class InquiryService(IInquiryRepository repository, IProjectRepository pr
         }
 
         if (await _repository.IsCommitted(studentId, cancellationToken))
+        {
             throw ServiceException.Validation(operation, "That student has already accepted a project.");
+        }
+
         await _repository.AddMember(new InquiryMember { InquiryId = inquiryId, StudentId = studentId }, cancellationToken);
         return await GetInquiryById(inquiryId, caller, cancellationToken);
     }
@@ -179,7 +219,10 @@ public class InquiryService(IInquiryRepository repository, IProjectRepository pr
     {
         var inquiry = await Require(inquiryId, caller, nameof(MarkSent), cancellationToken);
         if (!caller.IsAdmin && !inquiry.Members.Any(m => m.StudentId == caller.Id))
+        {
             throw ServiceException.Forbidden(nameof(MarkSent), "Only a member can confirm sending.");
+        }
+
         return await ToDetail(await _repository.MarkSent(inquiryId, caller.Id, cancellationToken), caller, cancellationToken);
     }
 
@@ -187,9 +230,15 @@ public class InquiryService(IInquiryRepository repository, IProjectRepository pr
     {
         var inquiry = await Require(inquiryId, caller, nameof(Offer), cancellationToken);
         if (!caller.IsAdmin && inquiry.SupervisorId != caller.Id)
+        {
             throw ServiceException.Forbidden(nameof(Offer), "Only the receiving supervisor can offer a match.");
+        }
+
         if (inquiry.Status != InquiryStatus.Sent)
+        {
             throw ServiceException.Validation(nameof(Offer), "Only a sent request can receive an offer.");
+        }
+
         return await ToDetail(await _repository.Offer(inquiryId, cancellationToken), caller, cancellationToken);
     }
 
@@ -197,9 +246,15 @@ public class InquiryService(IInquiryRepository repository, IProjectRepository pr
     {
         var inquiry = await Require(inquiryId, caller, nameof(Close), cancellationToken);
         if (!caller.IsAdmin && inquiry.SupervisorId != caller.Id)
+        {
             throw ServiceException.Forbidden(nameof(Close), "Only the receiving supervisor can close this request.");
+        }
+
         if (inquiry.Status == InquiryStatus.Closed)
+        {
             throw ServiceException.Validation(nameof(Close), "This request is already closed.");
+        }
+
         inquiry.Status = InquiryStatus.Closed;
         await _repository.SaveInquiry(inquiry, cancellationToken);
         return await ToDetail(inquiry, caller, cancellationToken);
@@ -231,7 +286,10 @@ public class InquiryService(IInquiryRepository repository, IProjectRepository pr
             ?? throw ServiceException.NotFound(nameof(CreateDownloadUrl), $"Attachment '{attachmentId}' was not found.");
         if (caller.IsAdmin || (attachment.StudentId != caller.Id && (inquiry.SupervisorId != caller.Id ||
             !InquiryRules.SharesDocuments(inquiry.Status) || !inquiry.Members.Any(m => m.StudentId == attachment.StudentId))))
+        {
             throw ServiceException.NotFound(nameof(CreateDownloadUrl), "File not found.");
+        }
+
         return new DTOs.SignedUrl(await _storage.CreateDownloadUrl(attachment.StoragePath, cancellationToken));
     }
 

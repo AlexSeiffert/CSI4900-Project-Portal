@@ -23,7 +23,11 @@ public class StudentFilesService(HttpClient httpClient, NotificationService noti
             return null;
         }
         var signed = await SendAsync<SignedUrl>(HttpMethod.Post, $"{Own}/upload-url", new { kind }, "Could not start the upload.");
-        if (signed?.StoragePath is null) return null;
+        if (signed?.StoragePath is null)
+        {
+            return null;
+        }
+
         try
         {
             await using var stream = file.OpenReadStream(MaxFileBytes);

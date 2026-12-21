@@ -42,7 +42,7 @@ async function fixture() {
   await sql(`begin; insert into auth.users(id,email,raw_user_meta_data) values ${users.map(u => `('${u.id}','${u.id}@workflow.test','{"role":"${u.role}"}')`).join(',')};
     insert into public.projects(id,supervisor_id,title,description) values ('${project}','${supervisor.id}','Workflow project','Test'),('${otherProject}','${otherSupervisor.id}','Other project','Test'); commit;`);
   return { creator, partner, third, outsider, supervisor, otherSupervisor, admin, project, otherProject,
-    cleanup: () => sql(`delete from auth.users where id in (${users.map(u => `'${u.id}'`).join(',')});`) };
+    cleanup: () => sql(`delete from storage.objects where bucket_id='inquiry-attachments' and split_part(name,'/',1) in (${users.map(u => `'${u.id}'`).join(',')}); delete from auth.users where id in (${users.map(u => `'${u.id}'`).join(',')});`) };
 }
 const email = user => `${user.id}@workflow.test`;
 const create = (f, members = [f.creator], extra = {}) => call(f.creator, 'POST', 'inquiries', { requestKey: randomUUID(), projectId: f.project, message: 'Workflow test', partnerEmails: members.slice(1).map(email), ...extra }, 201);
@@ -224,7 +224,12 @@ await run('permanent commitment, competing and later group offers', async f => {
 await run('profile file visibility, replacement and revocation', async f => {
   const members=[f.creator,f.partner,f.third];
   const files=[];
-  for(const member of members) files.push(await call(member,'POST','students/me/files',{kind:'resume',mimeType:'application/pdf',sizeBytes:100,storagePath:`${member.id}/profile/resume-${randomUUID().replaceAll('-','')}.pdf`}));
+  async function register(member, sizeBytes) {
+    const storagePath=`${member.id}/profile/resume-${randomUUID().replaceAll('-','')}.pdf`;
+    await sql(`insert into storage.objects(bucket_id,name,metadata) values ('inquiry-attachments','${storagePath}','{"mimetype":"application/pdf","size":${sizeBytes}}');`);
+    return call(member,'POST','students/me/files',{kind:'resume',mimeType:'application/pdf',sizeBytes,storagePath});
+  }
+  for(const member of members) files.push(await register(member,100));
   const inquiry=await create(f,members);
   const path=`inquiries/${inquiry.id}/files`;
   for(const member of members) {
@@ -234,7 +239,7 @@ await run('profile file visibility, replacement and revocation', async f => {
   await call(f.partner,'GET',`${path}/${files[0].id}/url`,undefined,404);
   await action(f.creator,inquiry,'send');
   assert.equal((await call(f.supervisor,'GET',path)).length,3);
-  const replacement=await call(f.creator,'POST','students/me/files',{kind:'resume',mimeType:'application/pdf',sizeBytes:200,storagePath:`${f.creator.id}/profile/resume-${randomUUID().replaceAll('-','')}.pdf`});
+  const replacement=await register(f.creator,200);
   assert.equal(replacement.id,files[0].id);
   assert.equal((await call(f.supervisor,'GET',path)).find(file=>file.studentId===f.creator.id).sizeBytes,200);
   await action(f.supervisor,inquiry,'offer');

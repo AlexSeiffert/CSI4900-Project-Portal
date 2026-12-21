@@ -15,6 +15,7 @@ public partial class SupervisorDetail
 
     private Supervisor? supervisor;
     private Guid? loadedId;
+    [Parameter] public AdminRecord? Summary { get; set; }
     private bool loaded;
     private Form form = new();
     private bool busy;
@@ -40,7 +41,7 @@ public partial class SupervisorDetail
         loaded = false;
         saved = false;
         error = null;
-        supervisor = await Actions.GetAsync(() => Supervisors.GetAsync(Id), Data.Supervisor(Id));
+        supervisor = Summary?.Supervisor ?? await Actions.GetAsync(() => Supervisors.GetAsync(Id), Data.Supervisor(Id));
         loaded = true;
         if (supervisor is not null)
         {

@@ -180,7 +180,10 @@ public class InquiryServiceTests
         _settings.Setup(r => r.GetSettings(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings { MaxGroupSize = maxMembers });
         var emails = Enumerable.Range(1, maxMembers - 1).Select(i => $"partner{i}@test.dev").ToList();
         foreach (var email in emails)
+        {
             _repository.Setup(r => r.FindStudentIdByEmail(email, It.IsAny<CancellationToken>())).ReturnsAsync(Guid.NewGuid());
+        }
+
         _repository.Setup(r => r.CreateInquiry(It.IsAny<Inquiry>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Inquiry inquiry, CancellationToken _) => inquiry);
 

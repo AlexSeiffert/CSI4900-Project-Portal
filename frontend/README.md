@@ -26,7 +26,6 @@ Routable views live in feature folders under `Pages/`. Admin components are grou
 
 Below 700px wide the sidebar becomes a bottom icon bar, and a top bar holds the logo and Sign out. The sidebar shows My Inquiries, Projects, Supervisors and My Profile to students, and My Inquiries, My Projects and My Profile to supervisors. Supervisors create, edit and delete only their own projects (the API assigns new ones to the signed-in supervisor and rejects changes to anyone else's). Deleting a project also deletes its inquiries and releases any accepted students, as if the match never happened. The `matched` status appears as **Accepted** throughout the interface, including the admin Insights, which report acceptance rates.
 
-The project search places text search, a multi-select topic dropdown, and status selection together in a responsive toolbar. Selecting topics matches projects with any selected topic; clearing them restores all topics. Status selection supports available, unavailable, archived, or all projects. The table links each project to its supervisor, and search includes supervisor names. Students save projects with a bookmark on the list or a project page; saved projects stay at the top of the list under any sort. A project becomes **Taken** (and stops accepting requests) once any student has accepted it; the supervisor's project status is unchanged.
 
 The pages in `Inquiries/` cover group requests (see "Inquiries" in the [backend guide](../backend/README.md) for the statuses). Inquiries without a project, which the interface does not create, remain readable and display as "General inquiry".
 
@@ -38,7 +37,7 @@ The pages in `Inquiries/` cover group requests (see "Inquiries" in the [backend 
 
 The admin Settings tab sets the most students allowed in one inquiry group (1 to 10, default 3). It also has Archive all and Unarchive all buttons for projects. Lowering it never removes anyone from an existing group. The admin Projects tab has the same Archive all and Unarchive all buttons; each asks for confirmation first. Unarchived projects become available.
 
-The admin Projects list loads 25 projects at a time. Search, filters, and sorting apply across all projects. Exports fetch the full selected result set in pages when requested. The export menu shows an "Include email addresses" checkbox on tables that have emails to add (supervisor emails). It is off by default.
+The project catalogue loads 10 rows at a time and performs search, topic selection, status filtering and sorting on the server. The admin Projects, Students and Supervisors lists load 25 rows at a time. Search, filters, and sorting apply across all projects. Exports fetch the full selected result set in pages when requested. The export menu shows an "Include email addresses" checkbox on tables that have emails to add (supervisor emails). It is off by default.
 
 ## Local development
 
@@ -61,3 +60,12 @@ Only public settings belong in `wwwroot`. Set `Api:BaseUrl`, `Supabase:AuthUrl` 
 Run the frontend and API test projects with `dotnet test uoProjects.slnx` from the repository root.
 
 Test PDF handoffs, error handling, and return-to-app scrolling with `node --test frontend/tests/external-links.test.cjs` from the repository root.
+
+
+## Data loading and component state
+
+Production dashboard views load totals and the selected insight area's aggregates through `PortalReadService`. Student and supervisor list filters, sorting, counts, and exports apply to the complete result set on the API. Detail views load only the selected record and page related inquiries, projects and saves separately. Supervisor selectors search the server and retain the selected supervisor without downloading the full directory. Preview mode uses local sample data and does not call production read endpoints.
+
+`PagedTable` supplies cancellation, search debounce, server sorting, pagination and on-demand paged exports to the admin views. Chart colours and formatting remain frontend presentation concerns. The server supplies metric values using a UTC time reference.
+
+Inquiry views are keyed by inquiry identity. Parameter-driven loads cancel older requests and discard stale results; record actions use the displayed inquiry ID. Confirmation dialogs cannot apply to a different inquiry after navigation. The composer initializes for each user/request/target identity and preserves its existing unsaved-change prompts and Outlook flow.

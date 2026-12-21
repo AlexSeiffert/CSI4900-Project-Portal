@@ -15,11 +15,16 @@ public class ExternalLinksService(HttpClient http, AuthSession auth, IJSRuntime 
         }
         var endpoint = new Uri(http.BaseAddress!, path);
         if (!http.BaseAddress!.IsBaseOf(endpoint))
+        {
             throw new InvalidOperationException("File links must use the configured API.");
+        }
+
         try
         {
             if (!await js.InvokeAsync<bool>("requestOutlook.openPdf", endpoint.AbsoluteUri, user.AccessToken))
+            {
                 notifications.Error("Your browser blocked the PDF tab. Allow pop-ups for this site and try again.");
+            }
         }
         catch (JSException)
         {
