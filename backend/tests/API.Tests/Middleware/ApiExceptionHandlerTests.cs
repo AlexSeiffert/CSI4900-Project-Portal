@@ -25,6 +25,10 @@ public class ApiExceptionHandlerTests
     {
         yield return [new System.ComponentModel.DataAnnotations.ValidationException("Invalid request"), 400];
         yield return [new OperationCanceledException("Cancelled"), 499];
+        yield return [new Npgsql.PostgresException("private unique detail", "ERROR", "ERROR", "23505"), 409];
+        yield return [new DbUpdateException("private save detail", new Npgsql.PostgresException("private check detail", "ERROR", "ERROR", "23514")), 400];
+        yield return [new Npgsql.PostgresException("private policy detail", "ERROR", "ERROR", "42501"), 403];
+        yield return [new DbUpdateConcurrencyException("private concurrency detail"), 409];
         yield return [new RepositoryException("Save", new DbUpdateConcurrencyException("Changed")), 409];
         yield return [new RepositoryException("Read", new OperationCanceledException("Cancelled")), 499];
         yield return [new RepositoryException("Read", new InvalidOperationException("Database unavailable")), 500];

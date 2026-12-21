@@ -11,7 +11,6 @@ public partial class ProjectsTab : IDisposable
 {
     [Inject] private ProjectsService Projects { get; set; } = default!;
     [Inject] private TopicsService Topics { get; set; } = default!;
-    [Inject] private SupervisorsService Supervisors { get; set; } = default!;
     [Inject] private NavigationManager Nav { get; set; } = default!;
     [Inject] private IDialogService Dialogs { get; set; } = default!;
 
@@ -25,10 +24,9 @@ public partial class ProjectsTab : IDisposable
     private List<ProjectPageRow> rows = [];
     private List<FilterChips.Option> filters = [];
     private List<Topic>? topics;
-    private List<Supervisor>? supervisors;
 
     private IReadOnlyList<EmailColumn<ProjectPageRow>> EmailColumns =>
-        [new("Supervisor email", row => supervisors?.FirstOrDefault(s => s.UserId == row.Project.SupervisorId)?.ContactEmail)];
+        [new("Supervisor email", row => row.SupervisorEmail)];
     private Task? optionsLoad;
     private bool optionsFailed;
     private (Guid Id, bool Status)? editor;
@@ -51,7 +49,6 @@ public partial class ProjectsTab : IDisposable
     private int LastRow => FirstRow + rows.Count - 1;
     private IEnumerable<(string, string)> TopicOptions =>
         (topics ?? []).OrderBy(t => TopicPalette.OrderOf(t.Name)).Select(t => (t.Id.ToString(), t.Name)).Prepend(("", "Any"));
-    private (string, string)[] SupervisorOptions = [];
 
     protected override Task OnInitializedAsync()
     {
@@ -65,8 +62,6 @@ public partial class ProjectsTab : IDisposable
         if (Data is { } preview)
         {
             topics = preview.Topics;
-            supervisors = preview.Supervisors;
-            SetSupervisorOptions();
         }
 
         optionsLoad = LoadOptionsAsync();
@@ -80,13 +75,9 @@ public partial class ProjectsTab : IDisposable
         try
         {
             var topicsTask = topics is null ? Topics.ListAsync(token) : Task.FromResult<List<Topic>?>(topics);
-            var supervisorsTask = supervisors is null ? Supervisors.ListAsync(token) : Task.FromResult<List<Supervisor>?>(supervisors);
-            await Task.WhenAll(topicsTask, supervisorsTask);
             token.ThrowIfCancellationRequested();
             topics = await topicsTask;
-            supervisors = await supervisorsTask;
-            SetSupervisorOptions();
-            optionsFailed = topics is null || supervisors is null;
+            optionsFailed = topics is null;
             await InvokeAsync(StateHasChanged);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -97,12 +88,6 @@ public partial class ProjectsTab : IDisposable
     private Task RetryOptionsAsync()
     {
         return optionsLoad is { IsCompleted: false } ? optionsLoad : optionsLoad = LoadOptionsAsync();
-    }
-
-    private void SetSupervisorOptions()
-    {
-        SupervisorOptions = (supervisors ?? []).OrderBy(s => s.DisplayName)
-            .Select(s => (s.UserId.ToString(), s.DisplayName)).ToArray();
     }
 
     private Task RetryAsync() => LoadAsync(request);

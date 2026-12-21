@@ -2,6 +2,13 @@ using System.Text.Json.Serialization;
 
 namespace API.DTOs;
 
+/// <summary>
+/// A group request to a project or supervisor, including its status, message, and memberships.
+/// </summary>
+/// <remarks>
+/// Returned by /api/v1/inquiries list, detail, and workflow actions, and nested in project and profile
+/// details. Detail responses add permitted related records and document metadata.
+/// </remarks>
 public class Inquiry : AuditableDto<Guid>
 {
     public DateTime? SentAt { get; set; }

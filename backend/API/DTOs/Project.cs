@@ -2,6 +2,13 @@ using System.Text.Json.Serialization;
 
 namespace API.DTOs;
 
+/// <summary>
+/// A project listing with its owner, description, availability, and optional related records.
+/// </summary>
+/// <remarks>
+/// Returned by /api/v1/projects and saved-project endpoints, embedded in catalogue and administrator
+/// rows, and nested in inquiry details. Related records depend on the requested view.
+/// </remarks>
 public class Project : AuditableDto<Guid>
 {
     public Guid SupervisorId { get; set; }

@@ -1,5 +1,4 @@
 using uoProjects.Models;
-using uoProjects.Services;
 using uoProjects.Components;
 
 namespace uoProjects.Admin;
@@ -48,29 +47,6 @@ public sealed class AdminData
     public List<Project> ActiveProjects => [.. Projects.Where(p => p.Status != ProjectStatus.Archived)];
     public List<Inquiry> Inquiries { get; }
     public List<Topic> Topics { get; }
-
-    public static async Task<AdminData?> LoadAsync(StudentsService studentsService, SupervisorsService supervisorsService,
-        ProjectsService projectsService, InquiriesService inquiriesService, TopicsService topicsService, SavedProjectsService savedProjectsService)
-    {
-        var students = studentsService.ListAsync();
-        var supervisors = supervisorsService.ListAsync();
-        var projects = projectsService.GetProjectsWithTopicsAsync();
-        var inquiries = inquiriesService.ListAsync();
-        var saveCounts = savedProjectsService.CountsAsync();
-        var topicsRequest = topicsService.ListAsync();
-
-        await Task.WhenAll(students, supervisors, projects, inquiries, saveCounts, topicsRequest);
-        if (students.Result is null || supervisors.Result is null || projects.Result is null ||
-            inquiries.Result is null || saveCounts.Result is null || topicsRequest.Result is not { } topics)
-        {
-            return null;
-        }
-
-        var projectTopics = projects.Result.ToDictionary(project => project.Id,
-            project => (project.Topics ?? []).OrderBy(topic => TopicPalette.OrderOf(topic.Name)).ToList());
-
-        return new AdminData(students.Result, supervisors.Result, projects.Result, inquiries.Result, topics, projectTopics, saveCounts.Result);
-    }
 
     public string NameOf(Guid userId)
     {

@@ -1,0 +1,112 @@
+@namespace uoProjects.Components
+@typeparam TItem
+@attribute [CascadingTypeParameter(nameof(TItem))]
+@implements IDisposable
+
+@if (SearchPlaceholder is not null || Filters.Count > 0)
+{
+    <Toolbar>
+        <Start>@if (Filters.Count > 0) { <FilterChips Label="Filter rows" Options="FilterOptions" Selected="@selection.Filter" SelectedChanged="FilterAsync" /> }</Start>
+        <End>@if (SearchPlaceholder is not null) { <SearchBox Query="@selection.Search" QueryChanged="SearchAsync" Placeholder="@SearchPlaceholder" /> }</End>
+    </Toolbar>
+}
+@if (loading)
+{
+    <LoadingState Message="Loading rows…" />
+}
+else if (result is null)
+{
+    <ErrorState Message="Could not load the table." OnRetry="ReloadAsync" />
+}
+@if (result is not null)
+{
+    <div hidden="@loading" aria-busy="@(loading ? "true" : "false")">
+    <DataTable TItem="TItem" Items="result.Items" ExportName="@ExportName" SortedBy="@InitialSort" SortChanged="SortAsync"
+               FilteredTotal="result.Total" AllTotal="AllCount"
+               LoadExportRows="ExportAsync" ExportDisabled="loading" EmailColumns="EmailColumns" Empty="@Empty">
+        @ChildContent
+    </DataTable>
+    @if (result.Total > 0)
+    {
+        <nav class="mt-4 flex items-center justify-end gap-3" aria-label="@($"{ExportName} pages")">
+            <span role="status">@((selection.Page - 1) * selection.PageSize + 1)–@Math.Min(selection.Page * selection.PageSize, result.Total) of @result.Total</span>
+            <MudButton Disabled="@(selection.Page == 1)" OnClick="() => LoadAsync(selection with { Page = selection.Page - 1 })">Previous</MudButton>
+            <MudButton Disabled="@(selection.Page * selection.PageSize >= result.Total)" OnClick="() => LoadAsync(selection with { Page = selection.Page + 1 })">Next</MudButton>
+        </nav>
+    }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Func<ReadRequest, CancellationToken, Task<ReadPage<TItem>?>> Read { get; set; } = default!;
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+    [Parameter] public object? Identity { get; set; }
+    [Parameter] public string ExportName { get; set; } = "rows";
+    [Parameter] public string Empty { get; set; } = "No rows match.";
+    [Parameter] public string? SearchPlaceholder { get; set; }
+    [Parameter] public string InitialSort { get; set; } = "Name";
+    [Parameter] public bool InitialDescending { get; set; }
+    [Parameter] public string InitialFilter { get; set; } = "all";
+    [Parameter] public int PageSize { get; set; } = 25;
+    [Parameter] public IReadOnlyList<(string Key, string Label)> Filters { get; set; } = [];
+    [Parameter] public IReadOnlyList<EmailColumn<TItem>>? EmailColumns { get; set; }
+    private ReadRequest selection = new();
+    private ReadPage<TItem>? result;
+    private CancellationTokenSource? pending;
+    private readonly CancellationTokenSource lifetime = new();
+    private object? previousIdentity;
+    private bool initialized;
+    private bool loading;
+    private int AllCount => result?.Counts.GetValueOrDefault("all", result.Total) ?? 0;
+    private IReadOnlyList<FilterChips.Option> FilterOptions => Filters.Select(f => new FilterChips.Option(f.Key, f.Label, result?.Counts.GetValueOrDefault(f.Key) ?? 0)).ToList();
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (initialized && Equals(previousIdentity, Identity)) return Task.CompletedTask;
+        initialized = true;
+        previousIdentity = Identity;
+        return LoadAsync(new(PageSize: PageSize, Sort: InitialSort, Descending: InitialDescending, Filter: InitialFilter));
+    }
+    public Task ReloadAsync() => LoadAsync(selection);
+    private Task FilterAsync(string value) => LoadAsync(selection with { Page = 1, Filter = value });
+    private Task SearchAsync(string value) => LoadAsync(selection with { Page = 1, Search = value }, true);
+    private Task SortAsync((string Column, bool Descending) value) => LoadAsync(selection with { Page = 1, Sort = value.Column, Descending = value.Descending });
+    private async Task LoadAsync(ReadRequest request, bool debounce = false)
+    {
+        pending?.Cancel();
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        pending = cancellation;
+        var token = cancellation.Token;
+        selection = request;
+        loading = true;
+        try
+        {
+            if (debounce) await Task.Delay(150, token);
+            var page = await Read(request, token);
+            token.ThrowIfCancellationRequested();
+            if (page is { Items.Count: 0, Total: > 0 } && request.Page > 1)
+            {
+                selection = request with { Page = (page.Total - 1) / request.PageSize + 1 };
+                page = await Read(selection, token);
+                token.ThrowIfCancellationRequested();
+            }
+            result = page;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally { if (pending == cancellation) { pending = null; loading = false; } }
+    }
+    private async Task<IEnumerable<TItem>> ExportAsync(string scope)
+    {
+        var request = selection with { Page = 1, PageSize = 100 };
+        if (scope == "all") request = request with { Search = "", Filter = "all" };
+        var rows = new List<TItem>();
+        var token = lifetime.Token;
+        for (var number = 1; ; number++)
+        {
+            var page = await Read(request with { Page = number }, token) ?? throw new InvalidOperationException("Could not load export rows.");
+            rows.AddRange(page.Items);
+            if (page.Items.Count == 0 || rows.Count >= page.Total) return rows;
+        }
+    }
+    public void Dispose() { lifetime.Cancel(); pending?.Cancel(); lifetime.Dispose(); }
+}

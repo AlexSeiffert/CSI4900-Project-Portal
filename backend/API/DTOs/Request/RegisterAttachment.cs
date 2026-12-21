@@ -3,6 +3,13 @@ using API.Models;
 
 namespace API.DTOs.Request;
 
+/// <summary>
+/// The uploaded PDF path, kind, MIME type, and byte size submitted for profile registration.
+/// </summary>
+/// <remarks>
+/// Despite its legacy name, this is the body of POST /api/v1/students/me/files. StudentFileService checks
+/// ownership and PostgreSQL verifies the stored object before replacing the current profile document.
+/// </remarks>
 public class RegisterAttachment
 {
     public const int MaxSizeBytes = 2 * 1024 * 1024;

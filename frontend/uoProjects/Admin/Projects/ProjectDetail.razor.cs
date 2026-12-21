@@ -15,10 +15,12 @@ public partial class ProjectDetail
     [Parameter, EditorRequired] public string BasePath { get; set; } = "";
     [Parameter] public Guid? Id { get; set; }
 
+    [Parameter] public bool Live { get; set; }
     private bool IsNew => Id is null;
 
     private Project? project;
     private Guid? loadedId;
+    [Parameter] public AdminRecord? Summary { get; set; }
     private bool loaded;
     private Form form = new();
     private bool busy;
@@ -57,7 +59,7 @@ public partial class ProjectDetail
         saved = false;
         error = null;
         confirmingDelete = false;
-        project = await Actions.GetAsync(() => Projects.GetProjectAsync(Id!.Value), Data.Project(Id));
+        project = Live ? Summary?.Project : await Actions.GetAsync(() => Projects.GetProjectAsync(Id!.Value), Data.Project(Id));
         loaded = true;
         if (project is not null)
         {
@@ -81,7 +83,7 @@ public partial class ProjectDetail
         {
             return;
         }
-        if (!Guid.TryParse(form.SupervisorId, out var supervisorId) || !Data.Supervisors.Any(s => s.UserId == supervisorId))
+        if (!Guid.TryParse(form.SupervisorId, out var supervisorId) || (!Live && !Data.Supervisors.Any(s => s.UserId == supervisorId)))
         {
             saved = false;
             error = "Choose a supervisor.";

@@ -44,6 +44,15 @@
     {
         <SettingsTab Preview="@(!Actions.CanSave)" />
     }
+    else if (Actions.CanSave)
+    {
+        @if (ItemId is not null && (RecordId is not null || (Current == "projects" && ItemId == "new")))
+        {
+            <LiveRecord @key="@((Current, ItemId))" Kind="@Current" Id="RecordId" BasePath="@BasePath" />
+        }
+        else if (ItemId is not null) { <p role="status">This record could not be found.</p> }
+        else { <LiveAdminView @key="Current" Current="@Current" BasePath="@BasePath" /> }
+    }
     else if (Error is not null)
     {
         <ErrorState Message="@Error" OnRetry="OnRetry" />

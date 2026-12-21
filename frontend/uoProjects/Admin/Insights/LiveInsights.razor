@@ -1,0 +1,176 @@
+@namespace uoProjects.Admin.Insights
+@implements IDisposable
+@inject PortalReadService Reads
+@inject NavigationManager Nav
+
+@if (summary is null)
+{
+    @if (loaded) { <ErrorState Message="Could not load dashboard totals." OnRetry="LoadAsync" /> }
+    else { <LoadingState Layout="LoadingState.SkeletonLayout.Dashboard" /> }
+}
+else
+{
+    <section aria-labelledby="progress-heading">
+        <div class="flex flex-wrap items-end justify-between gap-x-10 gap-y-2">
+            <h2 id="progress-heading" class="max-w-[22ch] text-balance text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">@summary.Matched of @summary.Students students have a match</h2>
+            <p class="text-6xl font-semibold leading-none tracking-tighter tabular-nums sm:text-7xl">@InsightMath.Percent(summary.Matched, summary.Students)%</p>
+        </div>
+        <div class="mt-7"><ShareBar Segments="StudentStages" Large Empty="No students yet." /></div>
+    </section>
+    <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard Label="No inquiry" Value="@summary.NotStarted.ToString()" Unit="@($"of {summary.Students} students")" Note="Haven't messaged a supervisor" LinkText="See students" Href="@($"{BasePath}/students?filter=not-started")" />
+        <StatCard Label="Still open" Value="@summary.Stale.ToString()" Unit="inquiries" Note="Sent 7+ days ago, no outcome" LinkText="See supervisors" Href="@($"{BasePath}/supervisors?filter=stale")" />
+        <StatCard Label="Inquiry match rate" Value="@($"{InsightMath.Percent(summary.MatchedInquiries, summary.Inquiries)}%")" Note="Of inquiries sent" LinkText="See supervisors" Href="@($"{BasePath}/supervisors")" />
+        <StatCard Label="Open projects" Value="@summary.OpenProjects.ToString()" Note="@($"{summary.Students - summary.Matched} students still need one")" LinkText="See projects" Href="@($"{BasePath}/projects?filter=Available")" />
+    </div>
+    <section class="mt-12" aria-label="Insights by area">
+        <TabStrip Label="Insights by area" Tabs="Areas" Selected="@area" SelectedChanged="SetAreaAsync" />
+        <div class="mt-6" role="tabpanel">
+            @if (loadingArea) { <LoadingState Message="Loading insights…" /> }
+            else if (failedArea) { <ErrorState Message="Could not load insights." OnRetry="LoadAreaAsync" /> }
+            else if (area == "inquiries" && inquiries is not null)
+            {
+                <Panel Title="Where inquiries end up" Description="Every inquiry sent, and how many matched, closed without a match, or are still open.">
+                    <InquirySankey Total="inquiries.Total" Matched="inquiries.Matched" Closed="inquiries.Closed" Open="inquiries.Open" />
+                </Panel>
+                <Panel Title="Inquiries sent per week" Description="The last 8 weeks. Colours show each inquiry's status today." Class="mt-4"><EChart Kind="bars" Data="firstChart" Height="280" Label="Inquiries sent per week, split by current status." /></Panel>
+            }
+            else if (area == "projects")
+            {
+                <div class="grid gap-4 lg:grid-cols-[3fr_2fr]">
+                    <Panel Title="Most popular projects" Description="The 10 projects with the most inquiries, and how many students saved each. Click one to open it.">
+                        @if (summary.Inquiries == 0) { <p class="text-text-secondary">No inquiries yet.</p> }
+                        else { <EChart Kind="bars" Data="firstChart" Height="350" Label="Projects with the most inquiries, with their saves." /> }
+                    </Panel>
+                    <Panel Title="Projects by status" Description="Open projects take inquiries; unavailable ones don't. Archived projects aren't counted.">
+                        @if (projectStatuses.Values.Sum() == 0) { <p class="text-text-secondary">No projects yet.</p> }
+                        else { <EChart Kind="donut" Data="secondChart" Height="230" Label="Projects by status." /> }
+                        @foreach (var status in projectStatuses)
+                        {
+                            <p class="flex justify-between py-2 text-text-secondary"><span>@Display.Project(status.Key).Label</span><span>@status.Value · @InsightMath.Percent(status.Value, projectStatuses.Values.Sum())%</span></p>
+                        }
+                    </Panel>
+                </div>
+            }
+            else if (area == "supervisors")
+            {
+                <div class="grid gap-4 lg:grid-cols-2">
+                    <Panel Title="Inquiries per supervisor" Description="The 10 supervisors with the most inquiries, split by status."><EChart Kind="bars" Data="firstChart" Height="350" Label="Inquiries per supervisor, split by status." /></Panel>
+                    <Panel Title="Match rate across supervisors" Description="@rateNote"><EChart Kind="bars" Data="secondChart" Height="350" Label="Number of supervisors in each match-rate range." /></Panel>
+                </div>
+            }
+            else if (area == "topics")
+            {
+                <div class="grid gap-4 lg:grid-cols-2">
+                    <Panel Title="Inquiries by topic" Description="How many inquiries students sent about projects in each topic."><EChart Kind="bars" Data="firstChart" Height="topicHeight" Label="Number of inquiries about each topic." /></Panel>
+                    <Panel Title="Inquiry status by topic" Description="Inquiries about each topic, split into matched, closed without a match and still open.">
+                        @if (summary.Inquiries == 0) { <p class="text-text-secondary">No inquiries yet.</p> }
+                        else { <EChart Kind="sankey" Data="secondChart" Height="topicHeight" Label="Inquiry outcomes by topic." /> }
+                    </Panel>
+                </div>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public string BasePath { get; set; } = "/admin-home";
+    private static readonly (string, string, string)[] Areas = [("inquiries", "Inquiries", "send"), ("projects", "Projects", "folder-open"), ("topics", "Topics", "tags"), ("supervisors", "Supervisors", "users")];
+    private readonly CancellationTokenSource lifetime = new();
+    private CancellationTokenSource? pending;
+    private DashboardSummary? summary;
+    private InquiryInsight? inquiries;
+    private bool loaded, loadingArea, failedArea;
+    private string area = "inquiries";
+    private object firstChart = new(), secondChart = new();
+    private Dictionary<ProjectStatus, int> projectStatuses = [];
+    private int topicHeight = 300;
+    private string rateNote = "";
+    private IReadOnlyList<ShareBar.Segment> StudentStages => summary is null ? [] :
+        [new("No inquiries", summary.NotStarted, "var(--color-chart-neutral)"), new("Sent", summary.Sent, "var(--color-stage-1)"),
+         new("Closed, no match", summary.Closed, "var(--color-muted)", true), new("Matched", summary.Matched, "var(--color-stage-4)", true)];
+    protected override async Task OnInitializedAsync()
+    {
+        var initial = System.Web.HttpUtility.ParseQueryString(new Uri(Nav.Uri).Query)["area"];
+        if (Areas.Any(a => a.Item1 == initial)) area = initial!;
+        await LoadAsync();
+    }
+    private async Task LoadAsync()
+    {
+        try
+        {
+            summary = await Reads.SummaryAsync(lifetime.Token);
+            loaded = true;
+            if (summary is not null) await LoadAreaAsync();
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+    }
+    private Task SetAreaAsync(string value) { area = value; return LoadAreaAsync(); }
+    private static int Count(IEnumerable<StatusCount> counts, InquiryStatus status) => counts.FirstOrDefault(c => c.Status == status)?.Count ?? 0;
+    private async Task LoadAreaAsync()
+    {
+        pending?.Cancel();
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        pending = cancellation;
+        var token = cancellation.Token;
+        var selected = area;
+        loadingArea = true;
+        failedArea = false;
+        try
+        {
+            switch (selected)
+            {
+                case "inquiries":
+                    var inquiryData = await Reads.InsightAsync<InquiryInsight>(selected, token);
+                    token.ThrowIfCancellationRequested();
+                    if (inquiryData is null) { failedArea = true; break; }
+                    inquiries = inquiryData;
+                    firstChart = new { categories = inquiryData.Weeks.Select(w => summary!.GeneratedAt.AddDays(-7 * (w.Week + 1) + 1).ToLocalTime().ToString("MMM d")), stacked = true, barWidth = 56,
+                        series = Enum.GetValues<InquiryStatus>().Select(s => new { name = Display.Inquiry(s).Label, color = Display.Inquiry(s).Color, data = inquiryData.Weeks.Select(w => Count(w.Counts, s)) }) };
+                    break;
+                case "projects":
+                    var projects = await Reads.InsightAsync<ProjectInsight>(selected, token);
+                    token.ThrowIfCancellationRequested();
+                    if (projects is null) { failedArea = true; break; }
+                    firstChart = new { categories = projects.Popular.Select(p => InsightMath.Clip(p.Title)), horizontal = true,
+                        links = projects.Popular.Select(p => $"{BasePath}/projects/{p.Id}"), series = new object[] {
+                            new { name = "Inquiries", color = "mono-5", data = projects.Popular.Select(p => p.Inquiries) },
+                            new { name = "Saves", color = "stage-1", type = "line", data = projects.Popular.Select(p => p.Saves) } } };
+                    projectStatuses = projects.Statuses;
+                    secondChart = new { caption = "projects", segments = projects.Statuses.Select(s => new { name = Display.Project(s.Key).Label, value = s.Value, color = Display.Project(s.Key).Color }) };
+                    break;
+                case "supervisors":
+                    var supervisors = await Reads.InsightAsync<SupervisorInsight>(selected, token);
+                    token.ThrowIfCancellationRequested();
+                    if (supervisors is null) { failedArea = true; break; }
+                    firstChart = new { categories = supervisors.Busiest.Select(s => s.Name), horizontal = true, stacked = true,
+                        series = Enum.GetValues<InquiryStatus>().Select(s => new { name = Display.Inquiry(s).Label, color = Display.Inquiry(s).Color, data = supervisors.Busiest.Select(p => Count(p.Counts, s)) }) };
+                    secondChart = new { categories = new[] { "0–19%", "20–39%", "40–59%", "60–79%", "80–100%", "No inquiries" }, barWidth = 40, legend = false,
+                        series = new[] { new { name = "Supervisors", color = "mono-4", data = supervisors.MatchRateBuckets.Select((count, b) => new { value = count, color = b == 5 ? "chart-neutral" : $"mono-{b + 1}" }) } } };
+                    rateNote = $"Distribution of match rates across the {supervisors.Accepting} supervisors accepting inquiries this term.";
+                    break;
+                case "topics":
+                    var topics = await Reads.InsightAsync<TopicInsight>(selected, token);
+                    token.ThrowIfCancellationRequested();
+                    if (topics is null) { failedArea = true; break; }
+                    var ranked = topics.Topics.OrderByDescending(t => t.Counts.Sum(c => c.Count)).ToList();
+                    var most = ranked.Select(t => t.Counts.Sum(c => c.Count)).DefaultIfEmpty().Max();
+                    firstChart = new { categories = ranked.Select(t => t.Name), horizontal = true,
+                        series = new[] { new { name = "Inquiries", color = "mono-4", data = ranked.Select(t => new { value = t.Counts.Sum(c => c.Count), color = InsightMath.Shade(t.Counts.Sum(c => c.Count), most) }) } } };
+                    var used = topics.Topics.Where(t => t.Counts.Sum(c => c.Count) > 0).ToList();
+                    var ends = new[] { (Name: "Matched", Statuses: new[] { InquiryStatus.Matched }, Color: "stage-4"),
+                        (Name: "Closed, no match", Statuses: new[] { InquiryStatus.Closed }, Color: "muted"),
+                        (Name: "Still open", Statuses: new[] { InquiryStatus.Sent, InquiryStatus.Offered }, Color: "stage-1") };
+                    secondChart = new { labelRoom = 110, leftLabels = true,
+                        nodes = used.Select(t => (object)new { name = t.Name, value = t.Counts.Sum(c => c.Count), depth = 0, color = "chart-neutral" })
+                            .Concat(ends.Select(e => new { name = e.Name, value = used.Sum(t => t.Counts.Where(c => e.Statuses.Contains(c.Status)).Sum(c => c.Count)), depth = 1, color = e.Color })),
+                        links = used.SelectMany(t => ends.Select(e => new { source = t.Name, target = e.Name, value = t.Counts.Where(c => e.Statuses.Contains(c.Status)).Sum(c => c.Count), color = "target" })).Where(l => l.value > 0) };
+                    topicHeight = Math.Max(250, topics.Topics.Count * 30 + 20);
+                    break;
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally { if (pending == cancellation) { pending = null; loadingArea = false; } }
+    }
+    public void Dispose() { lifetime.Cancel(); pending?.Cancel(); lifetime.Dispose(); }
+}

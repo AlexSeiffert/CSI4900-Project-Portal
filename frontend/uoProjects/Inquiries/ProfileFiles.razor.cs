@@ -45,13 +45,21 @@ public partial class ProfileFiles : IDisposable
         var token = loadCancellation.Token;
         var version = ++loadVersion;
         initialized = true;
-        if (showLoading) loaded = false;
+        if (showLoading)
+        {
+            loaded = false;
+        }
+
         loadedInquiryId = InquiryId;
         loadedStatus = Status;
         try
         {
             var result = await Files.ListAsync(InquiryId, token);
-            if (version != loadVersion) return;
+            if (version != loadVersion)
+            {
+                return;
+            }
+
             files = result;
             loaded = true;
         }
@@ -63,7 +71,11 @@ public partial class ProfileFiles : IDisposable
     private async Task RemoveAsync(AttachmentKind kind)
     {
         if (busy || Disabled || !await Dialogs.ConfirmAsync($"Remove {Label(kind).ToLowerInvariant()}?",
-            "Remove this document from your profile and existing requests? You can upload it again at any time.", "Remove")) return;
+            "Remove this document from your profile and existing requests? You can upload it again at any time.", "Remove"))
+        {
+            return;
+        }
+
         busy = true;
         activeKind = kind;
         actionMessage = $"Removing {Label(kind).ToLowerInvariant()}…";
@@ -75,14 +87,21 @@ public partial class ProfileFiles : IDisposable
                 await LoadAsync(showLoading: false);
                 actionMessage = $"{Label(kind)} removed.";
             }
-            else actionMessage = null;
+            else
+            {
+                actionMessage = null;
+            }
         }
         finally { busy = false; await BusyChanged.InvokeAsync(false); }
     }
 
     private async Task UploadAsync(AttachmentKind kind, IBrowserFile? file)
     {
-        if (file is null || busy || Disabled) return;
+        if (file is null || busy || Disabled)
+        {
+            return;
+        }
+
         var replacing = files?.Any(f => f.Kind == kind) == true;
         busy = true;
         activeKind = kind;
@@ -95,12 +114,19 @@ public partial class ProfileFiles : IDisposable
                 await LoadAsync(showLoading: false);
                 actionMessage = $"{Label(kind)} {(replacing ? "replaced" : "uploaded")}. Your requests use this version.";
             }
-            else actionMessage = null;
+            else
+            {
+                actionMessage = null;
+            }
         }
         finally
         {
             busy = false;
-            if (uploaders.TryGetValue(kind, out var picker)) await picker.ClearAsync();
+            if (uploaders.TryGetValue(kind, out var picker))
+            {
+                await picker.ClearAsync();
+            }
+
             await BusyChanged.InvokeAsync(false);
         }
     }

@@ -22,6 +22,7 @@
 | `14_student_files.sql` | profile PDF ownership, partner/admin exclusion, sent-only supervisor access, replacement, and revocation |
 | `15_inquiry_workflow.sql` | draft privacy, immutable confirmations, permanent acceptance, late group offers, and document access after closure |
 | `16_decline_response.sql` | decline outcomes after access revocation, pending-member deletion guards, final-member closure, and wrapper permissions |
+| `18_register_student_file.sql` | verified object metadata, failed replacement preservation, stable IDs, and registration permissions |
 | `inquiry-concurrency.mjs` | concurrent confirmation, competing acceptance by one student, and overlapping groups |
 
 ## Run them locally

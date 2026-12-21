@@ -24,7 +24,7 @@ else
         {
             <StatusPill Status="@Display.Project(project!.Status)" />
             <a class="hover:text-focus hover:underline" href="@($"{BasePath}/supervisors/{project.SupervisorId}")">@Data.NameOf(project.SupervisorId)</a>
-            <span class="inline-flex items-center gap-1.5"><Icon Name="send" />@Data.InquiriesFor(project.Id).Count() inquiries</span>
+            <span class="inline-flex items-center gap-1.5"><Icon Name="send" />@(Summary?.InquiryCount ?? Data.InquiriesFor(project.Id).Count()) inquiries</span>
             <span class="inline-flex items-center gap-1.5"><Icon Name="bookmark" />@Data.SavesOf(project.Id) saves</span>
             <span>Updated @Display.Ago(project.UpdatedAt).ToLowerInvariant()</span>
         }
@@ -33,8 +33,9 @@ else
     <div class="mt-8 grid grid-cols-[minmax(0,1fr)] items-start gap-4 @(IsNew ? "w-full" : "lg:grid-cols-[3fr_2fr]")">
         <form class="card min-w-0 space-y-5" @onsubmit="SaveAsync" @onsubmit:preventDefault>
             <FormField Label="Supervisor" Group>
-                <SelectBox Label="Supervisor" HideLabel Placeholder="Choose a supervisor" @bind-Value="form.SupervisorId" Disabled="@(busy || !Actions.CanSave)"
-                           Options="Data.Supervisors.Select(s => (s.UserId.ToString(), s.DisplayName))" />
+                @if (Live) { <SupervisorPicker Value="@form.SupervisorId" ValueChanged="value => form.SupervisorId = value" Disabled="busy" /> }
+                else { <SelectBox Label="Supervisor" HideLabel Placeholder="Choose a supervisor" @bind-Value="@form.SupervisorId" Disabled="@(busy || !Actions.CanSave)"
+                           Options="Data.Supervisors.Select(s => (s.UserId.ToString(), s.DisplayName))" /> }
             </FormField>
             <FormField Label="Title">
                 <input class="field" @bind="form.Title" @bind:event="oninput" required />
@@ -74,7 +75,8 @@ else
         @if (!IsNew)
         {
             <Panel Title="Inquiries about this project" Flush>
-                <InquiryTable Inquiries="Data.InquiriesFor(project!.Id)" Data="Data" BasePath="@BasePath" ShowSupervisor="false" ShowProject="false" />
+                @if (Live) { <LiveRelated ProjectId="project!.Id" BasePath="@BasePath" /> }
+                else { <InquiryTable Inquiries="Data.InquiriesFor(project!.Id)" Data="Data" BasePath="@BasePath" ShowSupervisor="false" ShowProject="false" /> }
             </Panel>
         }
     </div>

@@ -9,9 +9,9 @@ public class SupervisorsService(HttpClient httpClient, NotificationService notif
         return GetAsync<List<Supervisor>>("api/v1/supervisors", "Could not load supervisors.", cancellationToken);
     }
 
-    public Task<Supervisor?> GetAsync(Guid id)
+    public Task<Supervisor?> GetAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        return GetAsync<Supervisor>($"api/v1/supervisors/{id}", "Could not load the supervisor.");
+        return GetAsync<Supervisor>($"api/v1/supervisors/{id}", "Could not load the supervisor.", cancellationToken);
     }
 
     public Task<Supervisor?> UpdateAsync(Guid id, UpdateSupervisor request)

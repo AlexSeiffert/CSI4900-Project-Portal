@@ -2,6 +2,13 @@ using System.ComponentModel.DataAnnotations;
 
 namespace API.DTOs.Request;
 
+/// <summary>
+/// A supervisor's editable contact and profile fields, availability, and topic-interest selection.
+/// </summary>
+/// <remarks>
+/// Bound from PUT /api/v1/supervisors/{userId} and mapped by SupervisorService onto the existing profile
+/// and its interests.
+/// </remarks>
 public class UpdateSupervisor
 {
     [Required]

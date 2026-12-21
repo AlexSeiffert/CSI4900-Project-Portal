@@ -1,0 +1,47 @@
+@namespace uoProjects.Admin
+@implements IDisposable
+@inject PortalReadService Reads
+@inject TopicsService Topics
+
+@if (loading) { <LoadingState Layout="LoadingState.SkeletonLayout.Detail" Message="Loading details…" /> }
+else if (data is null) { <ErrorState Message="Could not load this record." OnRetry="LoadAsync" /> }
+else
+{
+    <CascadingValue Value="actions" IsFixed="true">
+        @switch (Kind)
+        {
+            case "students" when Id is { } id: <StudentDetail Data="data" BasePath="@BasePath" Id="id" Summary="record" /> break;
+            case "supervisors" when Id is { } id: <SupervisorDetail Data="data" BasePath="@BasePath" Id="id" Summary="record" /> break;
+            case "projects": <ProjectDetail Data="data" BasePath="@BasePath" Id="Id" Summary="record" Live="true" /> break;
+        }
+    </CascadingValue>
+}
+
+@code {
+    [Parameter] public string Kind { get; set; } = "";
+    [Parameter] public Guid? Id { get; set; }
+    [Parameter] public string BasePath { get; set; } = "/admin-home";
+    private AdminRecord? record;
+    private AdminData? data;
+    private bool loading;
+    private readonly CancellationTokenSource lifetime = new();
+    private AdminActions actions = default!;
+    protected override void OnInitialized() => actions = new AdminActions(LoadAsync);
+    protected override Task OnParametersSetAsync() => data is null ? LoadAsync() : Task.CompletedTask;
+    private async Task LoadAsync()
+    {
+        loading = true;
+        try
+        {
+            record = Id is { } id ? await Reads.RecordAsync(Kind, id, lifetime.Token) :
+                new AdminRecord(null, null, null, await Topics.ListAsync(lifetime.Token) ?? [], 0, 0, null, null);
+            if (lifetime.IsCancellationRequested) return;
+            data = record is null ? null : new AdminData(record.Student is { } student ? [student] : [], record.Supervisor is { } supervisor ? [supervisor] : [],
+                record.Project is { } project ? [project] : [], [], record.Topics,
+                record.Project is { } p ? new() { [p.Id] = p.Topics ?? [] } : [], record.Project is { } saved ? new() { [saved.Id] = record.SaveCount } : []);
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { loading = false; }
+    }
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

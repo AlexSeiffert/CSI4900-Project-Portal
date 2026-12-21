@@ -4,24 +4,24 @@ namespace uoProjects.Services;
 
 public class InquiriesService(HttpClient httpClient, NotificationService notifications) : HttpBaseService(httpClient, notifications)
 {
-    public Task<List<Inquiry>?> ListAsync()
+    public Task<List<Inquiry>?> ListAsync(CancellationToken cancellationToken = default)
     {
-        return GetAsync<List<Inquiry>>("api/v1/inquiries", "Could not load inquiries.");
+        return GetAsync<List<Inquiry>>("api/v1/inquiries", "Could not load inquiries.", cancellationToken);
     }
 
-    public Task<List<Inquiry>?> ListForStudentAsync(Guid studentId)
+    public Task<List<Inquiry>?> ListForStudentAsync(Guid studentId, CancellationToken cancellationToken = default)
     {
-        return GetAsync<List<Inquiry>>($"api/v1/inquiries/students/{studentId}", "Could not load your requests.");
+        return GetAsync<List<Inquiry>>($"api/v1/inquiries/students/{studentId}", "Could not load your requests.", cancellationToken);
     }
 
-    public Task<List<Inquiry>?> ListForSupervisorAsync(Guid supervisorId)
+    public Task<List<Inquiry>?> ListForSupervisorAsync(Guid supervisorId, CancellationToken cancellationToken = default)
     {
-        return GetAsync<List<Inquiry>>($"api/v1/inquiries/supervisors/{supervisorId}", "Could not load your inquiries.");
+        return GetAsync<List<Inquiry>>($"api/v1/inquiries/supervisors/{supervisorId}", "Could not load your inquiries.", cancellationToken);
     }
 
-    public Task<Inquiry?> GetAsync(Guid id)
+    public Task<Inquiry?> GetAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        return GetAsync<Inquiry>($"api/v1/inquiries/{id}", "Could not load the request.");
+        return GetAsync<Inquiry>($"api/v1/inquiries/{id}", "Could not load the request.", cancellationToken);
     }
 
     public Task<Inquiry?> CreateAsync(Guid requestKey, Guid? projectId, Guid? supervisorId, string? message, List<string> partnerEmails) =>

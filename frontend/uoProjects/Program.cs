@@ -29,6 +29,7 @@ builder.Services.AddScoped(services =>
     };
 });
 builder.Services.AddScoped<ProjectsService>();
+builder.Services.AddScoped<PortalReadService>();
 builder.Services.AddScoped<StudentsService>();
 builder.Services.AddScoped<SupervisorsService>();
 builder.Services.AddScoped<InquiriesService>();

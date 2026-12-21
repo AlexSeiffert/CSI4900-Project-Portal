@@ -1,0 +1,37 @@
+@namespace uoProjects.Admin
+@inject PortalReadService Reads
+
+@if (Kind == "inquiries")
+{
+    <PagedTable TItem="AdminInquiryRow" Read="ReadInquiries" Identity="@((StudentId, SupervisorId, ProjectId))" ExportName="inquiries" InitialSort="Sent" InitialDescending="true" PageSize="10" EmailColumns="Emails">
+        @if (StudentId is null) { <DataColumn Title="Student" SortBy="r => r.StudentName"><a class="hover:text-focus hover:underline" href="@($"{BasePath}/students/{context.Inquiry.StudentId}")">@context.StudentName</a></DataColumn> }
+        @if (SupervisorId is null && ProjectId is null) { <DataColumn Title="Supervisor" SortBy="r => r.SupervisorName"><a class="hover:text-focus hover:underline" href="@($"{BasePath}/supervisors/{context.Inquiry.SupervisorId}")">@context.SupervisorName</a></DataColumn> }
+        @if (ProjectId is null) { <DataColumn Title="Project" SortBy="r => r.ProjectTitle">@if (context.Inquiry.ProjectId is { } id) { <a class="hover:text-focus hover:underline" href="@($"{BasePath}/projects/{id}")">@context.ProjectTitle</a> } else { <span class="text-text-secondary">General inquiry</span> }</DataColumn> }
+        <DataColumn Title="Status" SortBy="r => r.Inquiry.Status" Export="r => Display.Inquiry(r.Inquiry.Status).Label"><StatusPill Status="@Display.Inquiry(context.Inquiry.Status)" /></DataColumn>
+        <DataColumn Title="Sent" SortBy="r => r.Inquiry.CreatedAt" DescendingFirst>@Display.Ago(context.Inquiry.CreatedAt)</DataColumn>
+    </PagedTable>
+}
+else
+{
+    <PagedTable TItem="AdminProjectRow" Read="ReadProjects" Identity="@((Kind, StudentId, SupervisorId))" ExportName="projects" InitialSort="Project" PageSize="10">
+        <DataColumn Title="Project" SortBy="r => r.Project.Title"><a class="hover:text-focus hover:underline" href="@($"{BasePath}/projects/{context.Project.Id}")">@context.Project.Title</a></DataColumn>
+        @if (Kind == "saved-projects") { <DataColumn Title="Inquired" SortBy="r => r.Inquired">@(context.Inquired ? "Yes" : "Not yet")</DataColumn> }
+        else
+        {
+            <DataColumn Title="Status" SortBy="r => r.Project.Status" Export="r => Display.Project(r.Project.Status).Label"><StatusPill Status="@Display.Project(context.Project.Status)" /></DataColumn>
+            <DataColumn Title="Inquiries" SortBy="r => r.InquiryCount" DescendingFirst>@context.InquiryCount</DataColumn>
+            <DataColumn Title="Saves" SortBy="r => r.SaveCount" DescendingFirst>@context.SaveCount</DataColumn>
+        }
+    </PagedTable>
+}
+
+@code {
+    [Parameter] public string Kind { get; set; } = "inquiries";
+    [Parameter] public string BasePath { get; set; } = "/admin-home";
+    [Parameter] public Guid? StudentId { get; set; }
+    [Parameter] public Guid? SupervisorId { get; set; }
+    [Parameter] public Guid? ProjectId { get; set; }
+    private IReadOnlyList<EmailColumn<AdminInquiryRow>>? Emails => SupervisorId is null && ProjectId is null ? [new("Supervisor email", r => r.SupervisorEmail)] : null;
+    private Task<ReadPage<AdminInquiryRow>?> ReadInquiries(ReadRequest q, CancellationToken ct) => Reads.PageAsync<AdminInquiryRow>("inquiries", q, ct, StudentId, SupervisorId, ProjectId);
+    private Task<ReadPage<AdminProjectRow>?> ReadProjects(ReadRequest q, CancellationToken ct) => Reads.PageAsync<AdminProjectRow>(Kind, q, ct, StudentId, SupervisorId, ProjectId);
+}

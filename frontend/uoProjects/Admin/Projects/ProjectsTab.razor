@@ -52,7 +52,7 @@ else if (loading && displayedRequest is null)
                 }
             </DataColumn>
             <DataColumn Title="Supervisor" SortBy="p => p.SupervisorName">
-                @if (Data is null && supervisors is not null)
+                @if (Data is null)
                 {
                     <div class="project-cell-slot">
                         <button type="button" class="project-cell-editor" aria-label="@($"Edit supervisor of {context.Project.Title}")"
@@ -64,9 +64,7 @@ else if (loading && displayedRequest is null)
                         @if (editor == (context.Project.Id, false))
                         {
                             <div class="project-cell-select">
-                                <SelectBox Label="@($"Supervisor of {context.Project.Title}")" Value="@context.Project.SupervisorId.ToString()"
-                                           ValueChanged="value => MoveAsync(context, value)" Options="SupervisorOptions" HideLabel
-                                           OpenOnRender OpenChanged="CloseEditor" />
+                                <SupervisorPicker Value="@context.Project.SupervisorId.ToString()" ValueChanged="value => MoveAsync(context, value)" />
                             </div>
                         }
                     </div>

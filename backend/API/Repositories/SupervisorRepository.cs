@@ -67,7 +67,7 @@ public class SupervisorRepository(ApplicationDbContext db) : ISupervisorReposito
     {
         return _db.Supervisors.Include(supervisor => supervisor.TopicInterests)
             .Include(supervisor => supervisor.Projects)
-            .Include(supervisor => supervisor.Inquiries)
+            .Include(supervisor => supervisor.Inquiries).ThenInclude(inquiry => inquiry.Members)
             .AsSplitQuery();
     }
 }

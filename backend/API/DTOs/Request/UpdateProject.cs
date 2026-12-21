@@ -3,6 +3,13 @@ using API.Models;
 
 namespace API.DTOs.Request;
 
+/// <summary>
+/// The replacement editable fields, topic selection, and optional owner for a project listing.
+/// </summary>
+/// <remarks>
+/// Bound from PUT /api/v1/projects/{projectId} and inherited by CreateProject. TopicIds replaces the
+/// complete selection; the controller permits supervisor reassignment only for administrators.
+/// </remarks>
 public class UpdateProject
 {
     [Required]

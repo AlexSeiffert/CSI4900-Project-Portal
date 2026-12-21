@@ -109,11 +109,7 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
     policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()));
 
 var provider = builder.Configuration["Database:Provider"] ?? "Postgres";
-var inMemory = provider.Equals("InMemory", StringComparison.OrdinalIgnoreCase);
-if (!inMemory && !provider.Equals("Postgres", StringComparison.OrdinalIgnoreCase))
-{
-    throw new InvalidOperationException("Database:Provider must be InMemory or Postgres.", new ArgumentException("Unsupported configured provider.", "Database:Provider"));
-}
+var inMemory = DatabaseConfiguration.IsInMemory(provider, builder.Environment.EnvironmentName);
 builder.Services.AddScoped<RlsConnectionInterceptor>();
 builder.Services.AddDbContext<ApplicationDbContext>((services, options) =>
 {
@@ -143,6 +139,7 @@ builder.Services.AddScoped<ISupervisorService, SupervisorService>();
 builder.Services.AddScoped<ITopicService, TopicService>();
 builder.Services.AddScoped<IInquiryService, InquiryService>();
 builder.Services.AddScoped<StudentFileService>();
+builder.Services.AddScoped<PortalReadService>();
 builder.Services.AddScoped<ISavedProjectService, SavedProjectService>();
 builder.Services.AddScoped<ISettingsService, SettingsService>();
 builder.Services.AddHttpClient<IAttachmentStorage, SupabaseAttachmentStorage>();
@@ -173,8 +170,11 @@ app.UseAuthorization();
 app.Use(async (context, next) =>
 {
     if (context.User.Identity?.IsAuthenticated == true)
+    {
         context.RequestServices.GetRequiredService<ApplicationDbContext>().HideDrafts =
             context.User.FindFirst(ClaimsPrincipalExtensions.UserRoleClaim)?.Value == "supervisor";
+    }
+
     await next();
 });
 app.MapControllers();

@@ -60,8 +60,15 @@ public class StudentFileServiceTests
         Assert.Single(await service.ListForInquiry(inquiry.Id, new Caller(owner), default));
         foreach (var caller in new[] { new Caller(partner), new Caller(supervisor), new Caller(Guid.NewGuid(), true), new Caller(Guid.NewGuid()) })
         {
-            if (caller.Id == partner) Assert.Empty(await service.ListForInquiry(inquiry.Id, caller, default));
-            else await Assert.ThrowsAsync<ServiceException>(() => service.ListForInquiry(inquiry.Id, caller, default));
+            if (caller.Id == partner)
+            {
+                Assert.Empty(await service.ListForInquiry(inquiry.Id, caller, default));
+            }
+            else
+            {
+                await Assert.ThrowsAsync<ServiceException>(() => service.ListForInquiry(inquiry.Id, caller, default));
+            }
+
             await Assert.ThrowsAsync<ServiceException>(() => service.InquiryUrl(inquiry.Id, file.Id, caller, default));
         }
         inquiry.Status = InquiryStatus.Sent;

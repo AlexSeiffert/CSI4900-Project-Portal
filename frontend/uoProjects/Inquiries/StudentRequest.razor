@@ -1,4 +1,5 @@
 @namespace uoProjects.Inquiries
+@implements IDisposable
 @inject InquiriesService Inquiries
 @inject SettingsService Settings
 @inject NotificationService Notifications
@@ -109,6 +110,11 @@ else
     [Parameter, EditorRequired] public SignedInUser User { get; set; } = default!;
 
     private Inquiry? inquiry;
+    private readonly CancellationTokenSource lifetime = new();
+    private CancellationTokenSource? loadingCancellation;
+    private int loadVersion;
+    private Guid? parameterId;
+    private bool disposed;
     private bool loaded;
     private bool busy;
     private bool asking;
@@ -147,18 +153,50 @@ else
     private bool IsCreator => inquiry?.StudentId == User.Id;
     private bool CanEditMembers => IsCreator && inquiry?.Status == InquiryStatus.Draft;
 
-    protected override Task OnParametersSetAsync() => LoadAsync();
+    protected override Task OnParametersSetAsync()
+    {
+        if (parameterId == InquiryId) return Task.CompletedTask;
+        parameterId = InquiryId;
+        return LoadAsync();
+    }
 
     private async Task LoadAsync()
     {
-        var settings = Settings.GetAsync();
-        inquiry = await Inquiries.GetAsync(InquiryId);
-        maxMembers = (await settings)?.MaxGroupSize ?? maxMembers;
-        loaded = true;
+        if (disposed) return;
+        loadingCancellation?.Cancel();
+        loadingCancellation?.Dispose();
+        loadingCancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        var token = loadingCancellation.Token;
+        var version = ++loadVersion;
+        var id = InquiryId;
+        inquiry = null;
+        loaded = false;
+        asking = false;
+        try
+        {
+            var settings = Settings.GetAsync(token);
+            var result = await Inquiries.GetAsync(id, token);
+            var groupSize = (await settings)?.MaxGroupSize ?? maxMembers;
+            if (disposed || version != loadVersion || id != InquiryId) return;
+            inquiry = result;
+            maxMembers = groupSize;
+            loaded = true;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
+    public void Dispose()
+    {
+        disposed = true;
+        lifetime.Cancel();
+        loadingCancellation?.Cancel();
+        loadingCancellation?.Dispose();
+        lifetime.Dispose();
     }
 
     private async Task Run(Func<Task> action)
     {
+        if (disposed || busy || inquiry?.Id != InquiryId) return;
         busy = true;
         try
         {
@@ -172,7 +210,7 @@ else
 
     private Task AddAsync() => Run(async () =>
     {
-        if (await Inquiries.AddMemberAsync(InquiryId, friendEmail.Trim()) is { } updated)
+        if (await Inquiries.AddMemberAsync(InquiryId, friendEmail.Trim()) is { } updated && !disposed && updated.Id == InquiryId)
         {
             inquiry = updated;
             friendEmail = "";
@@ -181,7 +219,7 @@ else
 
     private Task RemoveAsync(InquiryMember member) => Run(async () =>
     {
-        if (await Inquiries.RemoveMemberAsync(InquiryId, member.StudentId))
+        if (await Inquiries.RemoveMemberAsync(InquiryId, member.StudentId) && !disposed)
         {
             await LoadAsync();
         }
@@ -189,7 +227,7 @@ else
 
     private Task LeaveAsync() => Run(async () =>
     {
-        if (await Inquiries.RemoveMemberAsync(InquiryId, User.Id))
+        if (await Inquiries.RemoveMemberAsync(InquiryId, User.Id) && !disposed)
         {
             Nav.NavigateTo("student-home");
         }
@@ -197,7 +235,7 @@ else
 
     private Task MarkSentAsync() => Run(async () =>
     {
-        if (await Inquiries.MarkSentAsync(InquiryId) is { } updated)
+        if (await Inquiries.MarkSentAsync(InquiryId) is { } updated && !disposed && updated.Id == InquiryId)
         {
             inquiry = updated;
             asking = false;
@@ -207,17 +245,23 @@ else
 
     private async Task AcceptAsync()
     {
-        var others = (await Inquiries.ListForStudentAsync(User.Id) ?? [])
+        if (inquiry?.Id != InquiryId || busy || disposed) return;
+        var id = inquiry.Id;
+        List<Inquiry> openInquiries;
+        try { openInquiries = await Inquiries.ListForStudentAsync(User.Id, lifetime.Token) ?? []; }
+        catch (OperationCanceledException) when (disposed) { return; }
+        var others = openInquiries
             .Where(i => i.Id != InquiryId && i.Status == InquiryStatus.Offered
                 && i.Members?.Any(m => m.StudentId == User.Id && m.Response == InquiryResponse.Pending) == true)
             .ToList();
+        if (disposed || inquiry?.Id != id || InquiryId != id) return;
         var confirmed = await Dialogs.ConfirmAsync("Permanently accept this project?",
             $"Acceptance cannot be undone, even if this inquiry is closed. You will not be able to accept another project. {others.Count} other open offer(s) will become ineligible.",
             confirmText: "Accept permanently");
-        if (confirmed != true) return;
+        if (confirmed != true || disposed || inquiry?.Id != id || InquiryId != id) return;
         await Run(async () =>
         {
-            if (await Inquiries.RespondAsync(InquiryId, true) is not null)
+            if (await Inquiries.RespondAsync(id, true) is not null && !disposed && InquiryId == id)
             {
                 await LoadAsync();
             }
@@ -226,15 +270,17 @@ else
 
     private async Task DeclineAsync()
     {
+        if (inquiry?.Id != InquiryId || busy || disposed) return;
+        var id = inquiry.Id;
         var confirmed = await Dialogs.ConfirmAsync("Decline this offer?", "You'll be removed from this request.",
             confirmText: "Decline");
-        if (confirmed != true)
+        if (confirmed != true || disposed || inquiry?.Id != id || InquiryId != id)
         {
             return;
         }
         await Run(async () =>
         {
-            if (await Inquiries.RespondAsync(InquiryId, false) is not null)
+            if (await Inquiries.RespondAsync(id, false) is not null && !disposed && InquiryId == id)
             {
                 Nav.NavigateTo("student-home");
             }

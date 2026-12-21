@@ -23,7 +23,7 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Restore dependencies
-        run: dotnet restore uoProjects.slnx
+        run: dotnet restore uoProjects.slnx -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1903,NU1904
 
       - name: Run tests
         run: dotnet test uoProjects.slnx --configuration Release --no-restore

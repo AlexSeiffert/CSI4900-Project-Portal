@@ -6,28 +6,29 @@
     <PageHeader Title="Projects" Description="@(supervisorView ? "Browse listed projects and their supervisors." : "Find an honours project based on your interests.")" />
     <div class="mt-8 space-y-4">
         <div role="group" aria-label="Search and filter projects" class="flex flex-wrap items-center gap-3">
-            <SearchBox Query="@query" QueryChanged="value => query = value" Placeholder="Search projects" />
-            <MudSelect T="Guid" MultiSelection="true" SelectedValues="selectedTopics" SelectedValuesChanged="values => selectedTopics = values.ToArray()"
+            <SearchBox Query="@query" QueryChanged="SearchAsync" Placeholder="Search projects" />
+            <MudSelect T="Guid" MultiSelection="true" SelectedValues="selectedTopics" SelectedValuesChanged="SetTopicsAsync"
                        ToStringFunc="TopicName" MultiSelectionTextFunc="@(values => $"{values.Count} selected")" Placeholder="All topics" Variant="Variant.Text" Underline="false" Margin="Margin.None"
-                       AnchorOrigin="Origin.BottomLeft" TransformOrigin="Origin.TopLeft" Dense="true" Class="app-select w-full sm:w-56 sm:flex-none" Style="--select-label: 'Topics'" aria-label="Topics" Disabled="@(!loaded || projects is null)"
+                       AnchorOrigin="Origin.BottomLeft" TransformOrigin="Origin.TopLeft" Dense="true" Class="app-select w-full sm:w-56 sm:flex-none" Style="--select-label: 'Topics'" aria-label="Topics" Disabled="@(!loaded || result is null)"
                        OpenIcon="@LucideIcons.Svg("chevron-down")" CloseIcon="@LucideIcons.Svg("chevron-down")">
                 @foreach (var topic in Topics)
                 {
                     <MudSelectItem T="Guid" Value="topic.Id">@topic.Name</MudSelectItem>
                 }
             </MudSelect>
-            <SelectBox Label="Status" @bind-Value="status" Options="StatusOptions" Disabled="@(!loaded || projects is null)" />
+            <SelectBox Label="Status" Value="@status" ValueChanged="SetStatusAsync" Options="StatusOptions" Disabled="@(!loaded || result is null)" />
             @if (selectedTopics.Count > 0)
             {
                 <MudButton Class="btn btn-secondary btn-sm" OnClick="ClearTopics">Clear topics</MudButton>
             }
         </div>
         @if (!loaded) { <LoadingState Message="Loading projects…" /> }
-        else if (projects is null || supervisors is null) { <ErrorState Message="Could not load projects." OnRetry="LoadAsync" /> }
-        else
+        else if (result is null) { <ErrorState Message="Could not load projects." OnRetry="LoadAsync" /> }
+        @if (result is not null)
         {
+            <div hidden="@(!loaded)">
             <Panel Title="Projects" Flush>
-                <DataTable Items="Filtered" PageSize="10" Empty="No projects found.">
+                <DataTable Items="result.Items.Select(r => r.Project)" SortChanged="SortAsync" Exportable="false" SortedBy="Project" Empty="No projects found.">
                     <DataColumn Title="Project" SortBy="p => p.Title">
                         <a class="text-focus hover:underline" href="@($"projects/{context.Id}")">@context.Title</a>
                     </DataColumn>
@@ -42,6 +43,15 @@
                     </DataColumn>
                 </DataTable>
             </Panel>
+            </div>
+        }
+        @if (loaded && result is { Total: > 0 })
+        {
+            <nav class="mt-4 flex items-center justify-end gap-3" aria-label="Project pages">
+                <span role="status">@((request.Page - 1) * request.PageSize + 1)–@Math.Min(request.Page * request.PageSize, result.Total) of @result.Total</span>
+                <MudButton Disabled="@(request.Page == 1)" OnClick="PreviousAsync">Previous</MudButton>
+                <MudButton Disabled="@(request.Page * request.PageSize >= result.Total)" OnClick="NextAsync">Next</MudButton>
+            </nav>
         }
     </div>
 </SiteShell>

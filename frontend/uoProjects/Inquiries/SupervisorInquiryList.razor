@@ -14,7 +14,21 @@
                 <DataColumn Title="Project" SortBy="i => TitleOf(i)">
                     <a class="font-semibold hover:text-focus hover:underline" href="@($"supervisor-home/inquiries/{context.Id}")">@TitleOf(context)</a>
                 </DataColumn>
-                <DataColumn Title="Students" SortBy="i => i.Members!.Count">@(context.Members?.Count ?? 0)</DataColumn>
+                <DataColumn Title="Students" SortBy="@(i => string.Join(", ", StudentNames(i)))" Class="whitespace-normal">
+                    @if (context.Members?.Count > 0)
+                    {
+                        <ul class="space-y-1">
+                            @foreach (var name in StudentNames(context))
+                            {
+                                <li>@name</li>
+                            }
+                        </ul>
+                    }
+                    else
+                    {
+                        <span class="text-text-secondary">No students attached</span>
+                    }
+                </DataColumn>
                 <DataColumn Title="Status" SortBy="i => i.Status" Export="i => Display.Inquiry(i.Status).Label">
                     <StatusPill Status="@Display.Inquiry(context.Status)" />
                 </DataColumn>
@@ -40,4 +54,8 @@
 
     private string TitleOf(Inquiry inquiry) =>
         inquiry.ProjectId is { } id && titles.TryGetValue(id, out var title) ? title : "General inquiry";
+
+    private static IEnumerable<string> StudentNames(Inquiry inquiry) => (inquiry.Members ?? [])
+        .Select(member => string.IsNullOrWhiteSpace(member.DisplayName) ? "Name unavailable" : member.DisplayName)
+        .Order(StringComparer.CurrentCultureIgnoreCase);
 }

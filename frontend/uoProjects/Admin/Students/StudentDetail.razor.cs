@@ -17,6 +17,7 @@ public partial class StudentDetail
     private Student? student;
     private List<Project>? savedProjects;
     private Guid? loadedId;
+    [Parameter] public AdminRecord? Summary { get; set; }
     private bool loaded;
     private string displayName = "";
     private HashSet<Guid> topics = [];
@@ -40,8 +41,8 @@ public partial class StudentDetail
         loaded = false;
         saved = false;
         error = null;
-        student = await Actions.GetAsync(() => Students.GetAsync(Id), Data.Student(Id));
-        savedProjects = await Actions.GetAsync(() => SavedProjects.ListAsync(Id), new List<Project>());
+        student = Summary?.Student ?? await Actions.GetAsync(() => Students.GetAsync(Id), Data.Student(Id));
+        savedProjects = Summary is not null ? [] : await Actions.GetAsync(() => SavedProjects.ListAsync(Id), new List<Project>());
         loaded = true;
         if (student is not null)
         {

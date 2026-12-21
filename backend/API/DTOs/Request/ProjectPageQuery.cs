@@ -3,6 +3,13 @@ using API.Models;
 
 namespace API.DTOs.Request;
 
+/// <summary>
+/// Pagination, search, topic, status, and ordering selections for the administrator Projects table.
+/// </summary>
+/// <remarks>
+/// Bound from the query string of GET /api/v1/projects/page and passed through the project service to its
+/// paginated repository query.
+/// </remarks>
 public sealed class ProjectPageQuery
 {
     [Range(1, int.MaxValue / 100)]
