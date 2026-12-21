@@ -245,14 +245,20 @@ public class InquiryService(IInquiryRepository repository, IProjectRepository pr
     public async Task<DTOs.Inquiry> Close(Guid inquiryId, Caller caller, CancellationToken cancellationToken = default)
     {
         var inquiry = await Require(inquiryId, caller, nameof(Close), cancellationToken);
-        if (!caller.IsAdmin && inquiry.SupervisorId != caller.Id)
+        var withdrawing = inquiry.StudentId == caller.Id && inquiry.SupervisorId != caller.Id && !caller.IsAdmin;
+        if (!caller.IsAdmin && inquiry.SupervisorId != caller.Id && !withdrawing)
         {
-            throw ServiceException.Forbidden(nameof(Close), "Only the receiving supervisor can close this request.");
+            throw ServiceException.Forbidden(nameof(Close), "Only the receiving supervisor or the student who made the request can close it.");
         }
 
         if (inquiry.Status == InquiryStatus.Closed)
         {
             throw ServiceException.Validation(nameof(Close), "This request is already closed.");
+        }
+
+        if (withdrawing && (inquiry.Status is not (InquiryStatus.Sent or InquiryStatus.Offered) || inquiry.Members.Any(row => row.Response == InquiryResponse.Accepted)))
+        {
+            throw ServiceException.Validation(nameof(Close), "Only a sent or offered request with no accepted student can be withdrawn.");
         }
 
         inquiry.Status = InquiryStatus.Closed;

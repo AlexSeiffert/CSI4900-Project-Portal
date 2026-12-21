@@ -426,12 +426,34 @@ public class InquiryServiceTests
         Assert.Equal(InquiryStatus.Closed, result.Status);
     }
 
-    [Fact]
-    public async Task Close_AStudentCannot()
+    [Theory]
+    [InlineData(InquiryStatus.Sent)]
+    [InlineData(InquiryStatus.Offered)]
+    public async Task Close_TheCreatorCanWithdrawBeforeAnyAcceptance(InquiryStatus status)
     {
-        var inquiry = Stored(InquiryStatus.Sent);
+        var inquiry = Stored(status, (Creator, InquiryResponse.Pending), (Friend, InquiryResponse.Declined));
+
+        var result = await CreateService().Close(inquiry.Id, new Caller(Creator));
+
+        Assert.Equal(InquiryStatus.Closed, result.Status);
+    }
+
+    [Fact]
+    public async Task Close_TheCreatorCannotWithdrawAfterAnAcceptance()
+    {
+        var inquiry = Stored(InquiryStatus.Offered, (Creator, InquiryResponse.Pending), (Friend, InquiryResponse.Accepted));
 
         var exception = await Assert.ThrowsAsync<ServiceException>(() => CreateService().Close(inquiry.Id, new Caller(Creator)));
+
+        Assert.Equal(ErrorType.Validation, exception.Type);
+    }
+
+    [Fact]
+    public async Task Close_APartnerCannotWithdraw()
+    {
+        var inquiry = Stored(InquiryStatus.Sent, (Creator, InquiryResponse.Pending), (Friend, InquiryResponse.Pending));
+
+        var exception = await Assert.ThrowsAsync<ServiceException>(() => CreateService().Close(inquiry.Id, new Caller(Friend)));
 
         Assert.Equal(ErrorType.Forbidden, exception.Type);
     }

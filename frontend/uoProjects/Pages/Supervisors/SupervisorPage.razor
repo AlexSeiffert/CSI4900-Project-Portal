@@ -19,11 +19,13 @@
             <Panel Title="Profile">
                 <p class="whitespace-pre-wrap">@supervisor.AboutMe</p>
                 <div class="mt-4">@foreach (var topic in supervisor.TopicInterests ?? []) { <TopicChip Name="@topic.Name" /> }</div>
-                @if (ProjectPage.SafeUrl(supervisor.ExternalUrl) is { } url) { <a class="font-semibold hover:text-focus hover:underline" href="@url" target="_blank" rel="noopener noreferrer">Website</a> }
-                @if (student && supervisor.AcceptingInquiries)
-                {
-                    <MudButton Href="@OutlookLink.Contact(supervisor.ContactEmail)" Target="_blank" Class="btn mt-4">Contact supervisor</MudButton>
-                }
+                <div class="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
+                    @if (student && supervisor.AcceptingInquiries)
+                    {
+                        <MudButton Href="@OutlookLink.Contact(supervisor.ContactEmail)" Target="_blank" Class="btn">Contact supervisor</MudButton>
+                    }
+                    @if (ProjectPage.SafeUrl(supervisor.ExternalUrl) is { } url) { <a class="font-semibold hover:text-focus hover:underline" href="@url" target="_blank" rel="noopener noreferrer">Website</a> }
+                </div>
             </Panel>
             <Panel Title="Projects" Flush>
                 @if (projects is null) { <ErrorState Message="Could not load projects." OnRetry="LoadProjectsAsync" /> }

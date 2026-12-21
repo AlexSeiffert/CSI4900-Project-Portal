@@ -162,7 +162,7 @@ Every path starts with `/api/v1`.
 | DELETE | `/inquiries/<id>/members/<student id>` | Leave a request, or (creator) remove a friend from a draft | 204 |
 | POST | `/inquiries/<id>/send` | Mark a draft as sent, after emailing it (a member) | 200 |
 | POST | `/inquiries/<id>/offer` | Offer a match on a sent request (its supervisor) | 200 |
-| POST | `/inquiries/<id>/close` | Close a sent, offered, or matched request (its supervisor) | 200 |
+| POST | `/inquiries/<id>/close` | Close a sent, offered, or matched request (its supervisor), or withdraw a sent or offered one with no accepted student (the student who made it) | 200 |
 | POST | `/inquiries/<id>/respond` | Accept or decline an offer (a member); body `{ "accept": true }` | 200 |
 | GET | `/inquiries/<id>/attachments/<attachment id>/url` | A view link for a file, valid for 5 minutes | 200 |
 | GET | `/inquiries/<id>/files` | Current profile files: own files for students, group files for the receiving supervisor after sending; admins denied | 200 |
@@ -203,7 +203,7 @@ project, or directly to a supervisor. Project targets must be available and supe
 | `sent` | A member confirms they emailed it (the app opens Outlook; the API only records the answer) |
 | `offered` | The supervisor offers a match |
 | `matched` | Every eligible member has answered and at least one accepted (shown as "Accepted" in the interface) |
-| `closed` | The supervisor closed it, or no pending or accepted eligible members remain |
+| `closed` | The supervisor closed it, the student who made it withdrew it, or no pending or accepted eligible members remain |
 
 A member who declines is removed from the inquiry. Acceptance is permanent for the student account, including after closure. A unique student commitment records the
 chosen inquiry independently of its status. Students cannot accept another project or join a new request once committed.
